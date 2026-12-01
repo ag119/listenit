@@ -1,0 +1,262 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="robots" content="noindex, nofollow" />
+<title>ListenIt — Admin</title>
+<style>
+  :root {
+    --bg: #0e0b16; --bg-elev: #16121f; --bg-elev-2: #1e1930;
+    --border: #2b2440; --text: #f4f2fa; --text-dim: #b4acc9; --text-faint: #837a9c;
+    --accent: #7c3aed; --accent-2: #ec4899; --success: #22c55e; --danger: #ef4444;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--text); padding: 24px; }
+  .hidden { display: none !important; }
+  h1 { font-size: 20px; margin: 0; }
+  .topbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; max-width: 760px; margin-bottom: 20px; }
+  .sub { color: var(--text-dim); font-size: 13px; margin: 4px 0 0; }
+  .login { max-width: 360px; margin: 12vh auto 0; background: var(--bg-elev); border: 1px solid var(--border); border-radius: 14px; padding: 24px; }
+  .login h1 { margin-bottom: 16px; }
+  label { display: flex; flex-direction: column; gap: 5px; font-size: 12.5px; color: var(--text-dim); font-weight: 700; margin-bottom: 12px; }
+  input { background: var(--bg-elev-2); border: 1px solid var(--border); color: var(--text); border-radius: 8px; padding: 10px 12px; font-size: 14px; font-family: inherit; width: 100%; }
+  input:focus { outline: none; border-color: var(--accent); }
+  button { border: none; border-radius: 8px; padding: 9px 16px; font-size: 13px; font-weight: 700; cursor: pointer; white-space: nowrap; font-family: inherit; }
+  button:disabled { opacity: .4; cursor: default; }
+  .btn-primary { background: linear-gradient(135deg, var(--accent), var(--accent-2)); color: #fff; width: 100%; padding: 11px; }
+  .btn-approve { background: var(--success); color: #062b0f; }
+  .btn-ghost { background: var(--bg-elev-2); color: var(--text-dim); border: 1px solid var(--border); }
+  .btn-danger { background: var(--bg-elev-2); color: var(--danger); border: 1px solid color-mix(in srgb, var(--danger) 45%, var(--border)); }
+  .error { color: var(--danger); font-size: 13px; margin: 10px 0 0; min-height: 18px; }
+  .tabs { display: flex; gap: 6px; margin-bottom: 18px; border-bottom: 1px solid var(--border); max-width: 760px; }
+  .tab { background: none; color: var(--text-dim); border-radius: 8px 8px 0 0; padding: 10px 16px; font-size: 13.5px; }
+  .tab.active { color: var(--text); background: var(--bg-elev); border: 1px solid var(--border); border-bottom-color: var(--bg-elev); margin-bottom: -1px; }
+  .count { background: var(--accent-2); color: #fff; border-radius: 999px; padding: 1px 7px; font-size: 11px; margin-left: 6px; }
+  .card { background: var(--bg-elev); border: 1px solid var(--border); border-radius: 12px; padding: 16px; margin-bottom: 14px; max-width: 760px; }
+  .card-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .card-grid .full { grid-column: 1 / -1; }
+  @media (max-width: 560px) { .card-grid { grid-template-columns: 1fr; } }
+  .meta { font-size: 12px; color: var(--text-faint); margin: 8px 0 12px; }
+  .note { font-size: 13px; color: var(--text-dim); font-style: italic; margin: 8px 0 0; }
+  .actions { display: flex; gap: 8px; flex-wrap: wrap; }
+  .listen { color: var(--accent); font-size: 12.5px; }
+  .live-row { display: flex; align-items: center; gap: 12px; justify-content: space-between; flex-wrap: wrap; }
+  .live-title { font-weight: 700; font-size: 14.5px; }
+  .live-sub { font-size: 12.5px; color: var(--text-dim); }
+  .empty { color: var(--text-faint); padding: 40px 0; text-align: center; }
+</style>
+</head>
+<body>
+
+<div id="loginView" class="login hidden">
+  <h1>🔒 ListenIt admin</h1>
+  <form id="loginForm">
+    <label>Email <input id="email" type="email" autocomplete="username" required /></label>
+    <label>Password <input id="password" type="password" autocomplete="current-password" required /></label>
+    <button id="loginBtn" class="btn-primary" type="submit">Sign in</button>
+    <p id="loginError" class="error"></p>
+  </form>
+</div>
+
+<div id="appView" class="hidden">
+  <div class="topbar">
+    <div>
+      <h1>🎵 Song submissions</h1>
+      <p class="sub" id="signedInAs"></p>
+    </div>
+    <button id="signOutBtn" class="btn-ghost" type="button">Sign out</button>
+  </div>
+  <div class="tabs">
+    <button class="tab active" data-tab="pending" type="button">Pending <span id="pendingCount" class="count hidden">0</span></button>
+    <button class="tab" data-tab="live" type="button">Live</button>
+  </div>
+  <div id="pendingPanel"></div>
+  <div id="livePanel" class="hidden"></div>
+</div>
+
+<script src="js/firebase-config.js"></script>
+<script type="module">
+  const SDK = "10.12.2";
+  const cfg = window.LISTENIT_FIREBASE_CONFIG;
+  const { initializeApp } = await import(`https://www.gstatic.com/firebasejs/${SDK}/firebase-app.js`);
+  const { getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut } =
+    await import(`https://www.gstatic.com/firebasejs/${SDK}/firebase-auth.js`);
+  const { getFirestore, collection, getDocs, doc, setDoc, deleteDoc, serverTimestamp } =
+    await import(`https://www.gstatic.com/firebasejs/${SDK}/firebase-firestore.js`);
+
+  const app = initializeApp(cfg);
+  const auth = getAuth(app);
+  const db = getFirestore(app);
+
+  const $ = (id) => document.getElementById(id);
+  const loginView = $("loginView"), appView = $("appView");
+
+  /* ---------------- Auth ---------------- */
+  // The page only *shows* the admin UI to a signed-in admin, but that's
+  // cosmetic — the real gate is firestore.rules, which refuses every read
+  // of songRequests and every write to songs unless the account carries
+  // the `admin` custom claim.
+  onAuthStateChanged(auth, async (user) => {
+    if (!user || user.isAnonymous) {
+      loginView.classList.remove("hidden");
+      appView.classList.add("hidden");
+      return;
+    }
+    const token = await user.getIdTokenResult(true);
+    if (!token.claims.admin) {
+      await signOut(auth);
+      $("loginError").textContent = "That account isn't an admin.";
+      return;
+    }
+    $("signedInAs").textContent = "Signed in as " + user.email;
+    loginView.classList.add("hidden");
+    appView.classList.remove("hidden");
+    refreshAll();
+  });
+
+  $("loginForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const btn = $("loginBtn");
+    btn.disabled = true;
+    $("loginError").textContent = "";
+    try {
+      await signInWithEmailAndPassword(auth, $("email").value.trim(), $("password").value);
+      $("password").value = "";
+    } catch (err) {
+      $("loginError").textContent = "Wrong email or password.";
+    } finally {
+      btn.disabled = false;
+    }
+  });
+  $("signOutBtn").addEventListener("click", () => signOut(auth));
+
+  /* ---------------- Tabs ---------------- */
+  document.querySelectorAll(".tab").forEach((t) => t.addEventListener("click", () => {
+    document.querySelectorAll(".tab").forEach((x) => x.classList.toggle("active", x === t));
+    $("pendingPanel").classList.toggle("hidden", t.dataset.tab !== "pending");
+    $("livePanel").classList.toggle("hidden", t.dataset.tab !== "live");
+  }));
+
+  /* ---------------- Helpers ---------------- */
+  function el(tag, props = {}, children = []) {
+    const n = document.createElement(tag);
+    Object.assign(n, props);
+    children.forEach((c) => n.append(c));
+    return n;
+  }
+  function ago(ts) {
+    const ms = ts && ts.seconds ? ts.seconds * 1000 : 0;
+    if (!ms) return "";
+    const min = Math.floor((Date.now() - ms) / 60000);
+    if (min < 1) return "just now";
+    if (min < 60) return min + "m ago";
+    const hr = Math.floor(min / 60);
+    return hr < 24 ? hr + "h ago" : Math.floor(hr / 24) + "d ago";
+  }
+  function field(label, input, full) {
+    const l = el("label", {}, [label, input]);
+    if (full) l.className = "full";
+    return l;
+  }
+  const isHttps = (u) => /^https:\/\/.+/i.test(u);
+
+  /* ---------------- Pending ---------------- */
+  async function loadPending() {
+    const panel = $("pendingPanel");
+    panel.replaceChildren(el("p", { className: "empty", textContent: "Loading…" }));
+    const snap = await getDocs(collection(db, "songRequests"));
+    const rows = [];
+    snap.forEach((d) => rows.push({ id: d.id, ...d.data() }));
+    rows.sort((a, b) => ((a.submittedAt && a.submittedAt.seconds) || 0) - ((b.submittedAt && b.submittedAt.seconds) || 0));
+
+    const badge = $("pendingCount");
+    badge.textContent = rows.length;
+    badge.classList.toggle("hidden", !rows.length);
+
+    panel.replaceChildren();
+    if (!rows.length) { panel.append(el("p", { className: "empty", textContent: "No songs waiting for review. 🎉" })); return; }
+    rows.forEach((r) => panel.append(pendingCard(r)));
+  }
+
+  function pendingCard(r) {
+    const title = el("input", { value: r.title, maxLength: 80 });
+    const artist = el("input", { value: r.artist, maxLength: 60 });
+    const url = el("input", { value: r.url, maxLength: 300, type: "url" });
+    const card = el("div", { className: "card" });
+
+    const listen = el("a", { className: "listen", href: r.url, target: "_blank", rel: "noopener noreferrer", textContent: "▶ Open the link to listen first" });
+    const approve = el("button", { className: "btn-approve", type: "button", textContent: "✓ Approve — make live" });
+    const reject = el("button", { className: "btn-danger", type: "button", textContent: "✕ Reject" });
+
+    approve.addEventListener("click", async () => {
+      if (!isHttps(url.value.trim()) || !title.value.trim() || !artist.value.trim()) { alert("Title, artist and an https link are required."); return; }
+      approve.disabled = reject.disabled = true;
+      try {
+        // Published under the request's own id, so re-approving can never create a duplicate.
+        await setDoc(doc(db, "songs", r.id), {
+          title: title.value.trim(), artist: artist.value.trim(), url: url.value.trim(),
+          note: r.note || "", approvedAt: serverTimestamp()
+        });
+        await deleteDoc(doc(db, "songRequests", r.id));
+        refreshAll();
+      } catch (e) {
+        alert("Failed: " + e.message);
+        approve.disabled = reject.disabled = false;
+      }
+    });
+    reject.addEventListener("click", async () => {
+      if (!confirm(`Reject "${r.title}"? This deletes the request.`)) return;
+      approve.disabled = reject.disabled = true;
+      try { await deleteDoc(doc(db, "songRequests", r.id)); refreshAll(); }
+      catch (e) { alert("Failed: " + e.message); approve.disabled = reject.disabled = false; }
+    });
+
+    card.append(
+      el("div", { className: "card-grid" }, [
+        field("Title", title), field("Artist", artist), field("Link", url, true)
+      ]),
+      el("div", { className: "meta", textContent: "submitted " + ago(r.submittedAt) }),
+      listen
+    );
+    if (r.note) card.append(el("p", { className: "note", textContent: "“" + r.note + "”" }));
+    card.append(el("div", { className: "actions", style: "margin-top:14px" }, [approve, reject]));
+    return card;
+  }
+
+  /* ---------------- Live ---------------- */
+  async function loadLive() {
+    const panel = $("livePanel");
+    panel.replaceChildren(el("p", { className: "empty", textContent: "Loading…" }));
+    const snap = await getDocs(collection(db, "songs"));
+    const rows = [];
+    snap.forEach((d) => rows.push({ id: d.id, ...d.data() }));
+    rows.sort((a, b) => ((b.approvedAt && b.approvedAt.seconds) || 0) - ((a.approvedAt && a.approvedAt.seconds) || 0));
+
+    panel.replaceChildren();
+    if (!rows.length) { panel.append(el("p", { className: "empty", textContent: "Nothing live yet." })); return; }
+    rows.forEach((s) => {
+      const remove = el("button", { className: "btn-danger", type: "button", textContent: "Take down" });
+      remove.addEventListener("click", async () => {
+        if (!confirm(`Take "${s.title}" off the site?`)) return;
+        remove.disabled = true;
+        try { await deleteDoc(doc(db, "songs", s.id)); loadLive(); }
+        catch (e) { alert("Failed: " + e.message); remove.disabled = false; }
+      });
+      panel.append(el("div", { className: "card" }, [
+        el("div", { className: "live-row" }, [
+          el("div", {}, [
+            el("div", { className: "live-title", textContent: s.title }),
+            el("div", { className: "live-sub", textContent: s.artist + " · live " + ago(s.approvedAt) }),
+            el("a", { className: "listen", href: s.url, target: "_blank", rel: "noopener noreferrer", textContent: s.url.slice(0, 60) })
+          ]),
+          remove
+        ])
+      ]));
+    });
+  }
+
+  function refreshAll() { loadPending(); loadLive(); }
+</script>
+</body>
+</html>

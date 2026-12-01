@@ -1303,6 +1303,7 @@
   const cloudSoundToggle = document.getElementById("cloudSoundToggle");
   const cloudSkyToggle = document.getElementById("cloudSkyToggle");
   const viewerChat = document.getElementById("viewerChat");
+  const chatHeaderBtn = document.getElementById("chatHeaderBtn"); // homepage entry point to the same drawer
   const viewerChatPanel = document.getElementById("viewerChatPanel");
   const viewerChatClose = document.getElementById("viewerChatClose");
   const viewerChatSlot = document.getElementById("viewerChatSlot");
@@ -1351,20 +1352,25 @@
     viewerChatPanel.classList.add("open");
     viewerChat.classList.add("active");
     viewerChat.classList.remove("has-unread");
+    chatHeaderBtn.classList.add("active");
+    chatHeaderBtn.classList.remove("has-unread");
     LI.trackEvent("open_viewer_chat", {});
   }
   function closeViewerChat() {
     if (cloudSkySection.parentNode !== viewerChatSlot) return; // already home, nothing to do
     viewerChatPanel.classList.remove("open");
     viewerChat.classList.remove("active");
+    chatHeaderBtn.classList.remove("active");
     if (cloudSkyHomeNextSibling) cloudSkyHomeParent.insertBefore(cloudSkySection, cloudSkyHomeNextSibling);
     else cloudSkyHomeParent.appendChild(cloudSkySection);
     applyCloudSkyCollapsedState(); // restore whatever the homepage preference was
   }
-  viewerChat.addEventListener("click", () => {
+  function toggleChatDrawer() {
     if (cloudSkySection.parentNode === viewerChatSlot) closeViewerChat();
     else openViewerChat();
-  });
+  }
+  viewerChat.addEventListener("click", toggleChatDrawer);
+  chatHeaderBtn.addEventListener("click", toggleChatDrawer);
   viewerChatClose.addEventListener("click", closeViewerChat);
 
   const CLOUD_MAX_RENDERED = 24;
@@ -1621,13 +1627,7 @@
     chatNudge.onclick = () => {
       nudgeEngaged = true;
       hide();
-      if (cloudSkySection.parentNode === viewerChatSlot) return; // already docked in the viewer drawer
-      if (cloudSkySection.classList.contains("collapsed")) {
-        cloudSkyCollapsed = false;
-        localStorage.setItem("listenit_cloud_sky_collapsed", "0");
-        applyCloudSkyCollapsedState();
-      }
-      cloudSkySection.scrollIntoView({ behavior: "smooth", block: "center" });
+      if (cloudSkySection.parentNode !== viewerChatSlot) openViewerChat();
       cloudTextInput.focus();
     };
   }
@@ -1638,8 +1638,8 @@
       if (!chatIsStillQuiet()) return;
       const n = latestLiveUserCount;
       const text = n > 1
-        ? `🎧 ${n} people are listening right now — say hi in the chat!`
-        : "🎧 Be the first to say something — start a chat below!";
+        ? `🎧 ${n} people are listening right now — tap 💬 to say hi!`
+        : "🎧 Be the first to say something — tap the 💬 icon to start a chat!";
       showChatNudge(text, () => {
         if (!chatIsStillQuiet()) return;
         showChatNudge("💬 The more replies a message gets, the longer — and bigger — it floats!");
@@ -1651,6 +1651,7 @@
     LI.subscribeClouds((list) => {
       cloudSkySection.classList.remove("hidden");
       viewerChat.classList.remove("hidden");
+      chatHeaderBtn.classList.remove("hidden");
       if (!cloudSkyDefaultDecided) {
         cloudSkyDefaultDecided = true;
         const stored = localStorage.getItem("listenit_cloud_sky_collapsed");
@@ -1689,8 +1690,9 @@
       // Badge the in-viewer chat button when there's something new and the
       // visitor can't already see it (viewer open, drawer not the one
       // currently showing the cloud sky).
-      if ((heardNewCloud || heardNewReply) && !viewer.classList.contains("hidden") && cloudSkySection.parentNode !== viewerChatSlot) {
-        viewerChat.classList.add("has-unread");
+      if ((heardNewCloud || heardNewReply) && cloudSkySection.parentNode !== viewerChatSlot) {
+        chatHeaderBtn.classList.add("has-unread");
+        if (!viewer.classList.contains("hidden")) viewerChat.classList.add("has-unread");
       }
     });
   }

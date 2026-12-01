@@ -1,12 +1,3 @@
-/* ===== Amplify homepage teaser (index.html) ===== */
-.amplify-home-section { max-width: 900px; margin: 0 auto 40px; padding: 0 20px; }
-.amplify-home-inner { border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg-elev); padding: 20px; }
-.amplify-home-header { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
-.amplify-home-header h2 { font-size: 18px; margin: 0; }
-.amplify-home-sub { color: var(--text-dim); font-size: 13px; margin: 4px 0 16px; }
-.amplify-home-viewall { display: block; text-align: center; margin-top: 12px; font-size: 13px; }
-.rankings-list-compact { display: flex; flex-direction: column; gap: 5px; }
-
 /* ===== Amplify pages ===== */
 .amplify-main { max-width: 780px; margin: 0 auto; padding: 0 20px 60px; }
 

@@ -112,7 +112,7 @@ These features run on Firebase, all client-only for now (no custom backend — s
 
 ### Promote (paid social-listing leaderboard)
 
-Two pages, linked from a banner at the very top of the homepage (above the hero) plus the footer — neither touches the homepage's own markup, styles, or scripts:
+Two pages (no longer linked from the homepage — its top banner and footer link were removed to declutter it, the pages and their data are untouched):
 
 - **`promote.html`** — the leaderboard, a "How it works" explainer, recent activity, and "Your entries" (status on whatever this browser has submitted). Read-only against Firestore; no form here.
 - **`promote-submit.html`** — the actual submission form and, after submitting, the payment confirmation panel. Reached via every "List your account" / Boost / Edit & resubmit action.
@@ -143,13 +143,18 @@ Since the form now lives on its own page, Boost (from the leaderboard or "Your e
 
 **Shareable cards** — a 📤 Share button next to every leaderboard entry, in "Your entries," and right after submitting a bid (before it's even approved — "I just bid ₹250" is still worth sharing, the FOMO doesn't need to wait for review). Rendered entirely client-side with `<canvas>` (`buildShareCanvas()` in `js/promote-shared.js`) — a 1080×1080 gradient card with the rank (or bid, for a pending one), name, platform, and a CTA back to `promote.html`. No backend, no image hosting. Uses the Web Share API with a real file where that's supported (Android Chrome, iOS Safari 16.4+) so it drops straight into WhatsApp/Instagram's native share sheet; falls back to downloading the PNG plus opening a WhatsApp share with the caption text on browsers that can't share files (most desktop ones).
 
+### Community songs (banner → review → live)
+
+A "🎵 Made a song?" banner at the top of the homepage opens a modal (`js/songs.js`) where anyone can submit a title, artist, and https link. That writes to `songRequests` — **create-only from the browser, bounded fields, https links only**; nobody but the admin can read, edit, or delete it. Nothing is public until approved. Approved songs live in `songs` (public read, admin-only write) and show as a "Community songs" strip under the hero (hidden while empty); YouTube links get their thumbnail automatically.
+
+**Review happens at `/admin.html`** (hosted, `noindex`). The password isn't in the page: it signs in with Firebase Auth email/password, and **`firestore.rules` is what enforces who's an admin** — `isAdmin()` requires an `admin: true` custom claim on the account, so the admin UI would show nothing (and every read/write would 403) for anyone else, whatever they do to the page's JS. The account was created once with the Admin SDK (`createUser` + `setCustomUserClaims(uid, { admin: true })`); to reset the password or add another admin, do the same with `serviceAccountKey.json`. Approving publishes the (editable) title/artist/link into `songs` under the request's own id, so re-approving can't duplicate; "Reject" deletes the request; the Live tab can take a song down.
+
 ### Amplify (paid app rankings)
 
-A second, separate paid feature — this one about the directory's own 114+ apps rather than external social accounts, and the only one that touches the homepage itself (`index.html`, `css/amplify.css` via a new `<link>`, three new script tags). Two pages plus a homepage teaser:
+A second, separate paid feature — this one about the directory's own apps rather than external social accounts. It briefly had a homepage teaser, since removed to declutter the homepage; the two pages below are still live but no longer linked from `index.html`:
 
 - **`amplify.html`** — the full rankings list, the Spotlight carousel, recent activity, "Your requests," and a "How it works" + FAQ explainer.
 - **`amplify-submit.html`** — a two-mode form: **Turn up / down** (gift or dock an app's score) and **Get Spotlighted** (pay for one of 5 featured slots), switched by a mode toggle or a `?mode=spotlight` query param.
-- **The homepage teaser** (`#amplifyHomeSection`, right after the hero) — the Spotlight carousel plus a compact top-8 ranked list, both linking out to `amplify.html`/`amplify-submit.html` for anything beyond that. Homepage-added per an explicit ask to change it "a little bit" — categories, Mix, and search are untouched; this is a new section, not a replacement.
 
 **Every app carries a Decibel (dB) score** — the ranking metric, styled as a volume/loudness pun to match the site's audio theme ("🔊 turn it up" to boost, "🔉 turn it down" to dock). Rank is nothing but "sort all apps by dB, highest first" (tie-break: name). Every app got a **one-time starting score** (`scripts/seed-app-points.mjs`, already run against all 114 apps) — 100 base + up to 100 from its existing IMDb-weighted rating + up to 100 from play count (capped at 500 plays) — so nothing starts at zero, and a brand-new app added later gets seeded the same way the next time that script runs (it skips any app that already has a score, so it's safe to re-run and only touches new apps). After the seed, a score only ever moves via an approved request. **Floored at 0** — someone can pay to dock an app toward the bottom, never into negative numbers.
 
@@ -351,6 +356,7 @@ css/amplify.css          Styles for amplify.html/amplify-submit.html + the homep
 js/amplify-shared.js     Constants/helpers shared across all three Amplify surfaces
 js/amplify.js            Rankings page rendering
 js/amplify-submit.js     The submission form's logic
-js/amplify-home.js       The homepage's compact Spotlight + top-8 teaser section
+js/songs.js              Homepage "Made a song?" banner, submit modal, and Community songs strip
+admin.html               Hosted admin (Firebase email/password + admin claim) for reviewing song submissions
 admin-tool/              Local-only approval tool for promote.html + Amplify submissions — gitignored, never pushed
 ```

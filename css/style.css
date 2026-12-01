@@ -156,8 +156,8 @@ button { font: inherit; }
 }
 #feedbackHeaderBtn.has-unread .feedback-unread-dot { display: block; }
 
-/* ===== Promote banner ===== */
-.promote-banner {
+/* ===== Song banner ===== */
+.song-banner {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -171,9 +171,9 @@ button { font: inherit; }
   font-size: 13.5px;
   transition: opacity .12s ease;
 }
-.promote-banner:hover { opacity: 0.92; }
-.promote-banner-text strong { font-weight: 800; }
-.promote-banner-cta {
+.song-banner:hover { opacity: 0.92; }
+.song-banner-text strong { font-weight: 800; }
+.song-banner-cta {
   font-weight: 700;
   background: rgba(255,255,255,0.22);
   padding: 4px 12px;
@@ -181,8 +181,42 @@ button { font: inherit; }
   white-space: nowrap;
 }
 @media (max-width: 480px) {
-  .promote-banner { padding: 10px 16px; font-size: 12.5px; }
+  .song-banner { padding: 10px 16px; font-size: 12.5px; }
 }
+
+/* ===== Community songs ===== */
+.songs-section { max-width: 1100px; margin: 0 auto 8px; padding: 18px 20px 0; }
+.songs-header { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
+.songs-header h2 { font-size: 16px; margin: 0; }
+.songs-list { display: flex; gap: 12px; overflow-x: auto; padding-bottom: 8px; scroll-snap-type: x proximity; }
+.song-card {
+  scroll-snap-align: start;
+  flex: 0 0 200px;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-elev);
+  text-decoration: none;
+  color: var(--text);
+  overflow: hidden;
+}
+.song-card:hover { border-color: var(--accent); transform: translateY(-2px); }
+.song-thumb {
+  height: 100px;
+  background: linear-gradient(135deg, var(--accent), var(--accent-2));
+  background-size: cover;
+  background-position: center;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 30px;
+}
+.song-info { padding: 10px 12px 12px; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.song-title { font-weight: 700; font-size: 13.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.song-artist { font-size: 12px; color: var(--text-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.song-platform { font-size: 10.5px; color: var(--accent-2); font-weight: 700; margin-top: 4px; }
+.song-thanks { margin: 14px 0 0; padding: 12px 14px; border-radius: var(--radius-sm); background: color-mix(in srgb, var(--success) 14%, var(--bg-elev-2)); border: 1px solid var(--success); font-size: 13.5px; }
 
 /* ===== Hero ===== */
 .hero {
@@ -577,7 +611,11 @@ button { font: inherit; }
   background: var(--accent-2);
   border: 1.5px solid var(--bg-elev);
 }
-#viewerChat.has-unread .chat-unread-dot { display: block; }
+#viewerChat.has-unread .chat-unread-dot, #chatHeaderBtn.has-unread .chat-unread-dot { display: block; }
+#chatHeaderBtn { position: relative; }
+#chatHeaderBtn.active { color: var(--accent-2); }
+/* Where the chatter section waits, out of sight, while the drawer is closed. */
+.cloud-sky-parked { display: none; }
 
 /* Slide-in drawer so the live chat is reachable from inside the viewer too
    (see cloud sky note above) — closed by default (translated fully off
@@ -587,7 +625,8 @@ button { font: inherit; }
    back to its normal spot on the homepage on close (js/app.js) — same
    node, same listeners, no separate chat implementation to keep in sync. */
 .viewer-chat-panel {
-  position: absolute;
+  position: fixed;
+  z-index: 105; /* above the viewer (100), below modals (110) */
   inset: 0 0 0 auto;
   width: min(380px, 92vw);
   display: flex;
@@ -596,10 +635,10 @@ button { font: inherit; }
   border-left: 1px solid var(--border);
   box-shadow: -8px 0 24px rgba(0,0,0,0.35);
   transform: translateX(100%);
-  transition: transform .22s ease;
-  z-index: 5;
+  transition: transform .22s ease, visibility 0s linear .22s;
+  visibility: hidden;
 }
-.viewer-chat-panel.open { transform: translateX(0); }
+.viewer-chat-panel.open { transform: translateX(0); visibility: visible; transition: transform .22s ease, visibility 0s; }
 .viewer-chat-panel-header {
   display: flex;
   align-items: center;

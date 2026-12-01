@@ -8,6 +8,13 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
+    // The site owner signs in at admin.html with an email/password account
+    // that carries an `admin` custom claim (set once with the Admin SDK).
+    // This is the only thing the community-songs rules below trust.
+    function isAdmin() {
+      return request.auth != null && request.auth.token.admin == true;
+    }
+
     // The app directory itself — what gets listed and opened in the
     // in-page viewer. Public read (it's a public directory), but NO client
     // write at all: if this were writable, anyone could inject an
@@ -285,6 +292,31 @@ service cloud.firestore {
     match /config/{configId} {
       allow read: if true;
       allow write: if false;
+    }
+
+    // ---------------- Community songs (index.html banner + admin.html) ----------------
+    // `songs` is what the homepage shows — public read, admin-only write.
+    // `songRequests` is the review queue: anyone may drop a request in
+    // (bounded fields, https link only), nobody but the admin can read,
+    // edit, or delete it, so submissions can't be scraped or tampered with.
+    match /songs/{songId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+    match /songRequests/{requestId} {
+      allow read, update, delete: if isAdmin();
+      allow create: if request.resource.data.title is string
+                    && request.resource.data.title.size() > 0
+                    && request.resource.data.title.size() <= 80
+                    && request.resource.data.artist is string
+                    && request.resource.data.artist.size() > 0
+                    && request.resource.data.artist.size() <= 60
+                    && request.resource.data.url is string
+                    && request.resource.data.url.matches('^https://.+')
+                    && request.resource.data.url.size() <= 300
+                    && request.resource.data.note is string
+                    && request.resource.data.note.size() <= 140
+                    && request.resource.data.submittedAt == request.time;
     }
 
     // Deny everything else by default.

@@ -384,6 +384,37 @@ async function init() {
     }
   };
 
+  /* ---------------- Community songs (index.html banner + admin.html) ----------------
+   * Anyone can file a request (create-only, size-bounded — see
+   * firestore.rules); only the signed-in admin can read the queue or
+   * publish into `songs`, which everyone can read.
+   */
+  window.ListenIt.getSongs = async () => {
+    try {
+      const snap = await getDocs(collection(db, "songs"));
+      const out = [];
+      snap.forEach((d) => out.push({ id: d.id, ...d.data() }));
+      return out;
+    } catch (e) {
+      return [];
+    }
+  };
+  window.ListenIt.submitSongRequest = async (data) => {
+    try {
+      const ref = doc(collection(db, "songRequests"));
+      await setDoc(ref, {
+        title: String(data.title || "").trim().slice(0, 80),
+        artist: String(data.artist || "").trim().slice(0, 60),
+        url: String(data.url || "").trim().slice(0, 300),
+        note: String(data.note || "").trim().slice(0, 140),
+        submittedAt: serverTimestamp()
+      });
+      return ref.id;
+    } catch (e) {
+      return null;
+    }
+  };
+
   /* ---------------- Live user count ---------------- */
   if (cfg.databaseURL) {
     try {

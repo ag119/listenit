@@ -60,5 +60,7 @@ window.ListenIt = {
   async submitAppPointRequest() { return null; },
   async deleteAppPointRequest() { return false; },
   async submitFeaturedAppRequest() { return null; },
-  async deleteFeaturedAppRequest() { return false; }
+  async deleteFeaturedAppRequest() { return false; },
+  async getSongs() { return []; },
+  async submitSongRequest() { return null; }
 };
