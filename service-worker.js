@@ -1,4 +1,4 @@
-const CACHE_NAME = "listenit-v33";
+const CACHE_NAME = "listenit-v34";
 const APP_SHELL = [
   "/",
   "/index.html",
@@ -69,7 +69,7 @@ self.addEventListener("fetch", (event) => {
 
   if (req.mode === "navigate") {
     event.respondWith(
-      fetch(req).catch(() => caches.match("/offline.html"))
+      fetch(req, { cache: "no-cache" }).catch(() => caches.match("/offline.html"))
     );
     return;
   }
@@ -80,7 +80,10 @@ self.addEventListener("fetch", (event) => {
   // (a CACHE_NAME bump) — that's surprising for a site whose data (which
   // apps are listed, which are down) is expected to change over time.
   event.respondWith(
-    fetch(req)
+    // cache: "no-cache" = always revalidate with the server (a cheap 304 when
+    // nothing changed). GitHub Pages sends max-age=600, and without this a
+    // deploy could serve new HTML with the previous stylesheet for ten minutes.
+    fetch(req, { cache: "no-cache" })
       .then((res) => {
         if (res && res.status === 200) {
           const copy = res.clone();
@@ -88,6 +91,6 @@ self.addEventListener("fetch", (event) => {
         }
         return res;
       })
-      .catch(() => caches.match(req))
+      .catch(() => caches.match(req, { ignoreSearch: true }))
   );
 });
