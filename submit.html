@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>Submit an app or station — ListenIt</title>
+<meta name="description" content="Share your ambient radio, interactive soundscape or focus tool with the ListenIt community." />
+<link rel="manifest" href="manifest.webmanifest" />
+<meta name="theme-color" content="#7c3aed" />
+<link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png" />
+<link rel="icon" type="image/png" sizes="16x16" href="icons/favicon-16.png" />
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
+<meta name="color-scheme" content="light" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="css/style.css" />
+</head>
+<body data-page="submit" data-title="Submit an App" data-back="/">
+<a class="skip-link" href="#main">Skip to content</a>
+
+<main id="main" class="wrap form-page form-page-narrow">
+  <a href="/" class="crumb-link crumb-link-top"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M19 12H5M12 19l-7-7 7-7" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Back to Discover</a>
+  <h1 class="page-title">Submit an app or station</h1>
+  <p class="page-sub">Share your ambient radio, interactive soundscape, or focus tool with the ListenIt community.</p>
+
+  <div class="form-layout form-layout-app">
+    <div class="form-main">
+      <section class="form-card" id="appFormCard">
+        <form id="appForm" novalidate>
+          <label class="field"><span class="field-label">App / station name</span>
+            <input id="aName" class="input input-fill" type="text" required maxlength="60" placeholder="e.g. Mumbai Local Rain" autocomplete="off" /></label>
+
+          <label class="field"><span class="field-label">App / stream URL</span>
+            <span class="input-prefix"><span>https://</span><input id="aUrl" class="input-bare" type="text" required maxlength="280" placeholder="your-ambient-app.in" autocomplete="off" inputmode="url" /></span></label>
+          <p id="urlStatus" class="field-status hidden" role="status"></p>
+
+          <div class="field">
+            <span class="field-label">Category</span>
+            <div id="aCats" class="pill-group pill-group-soft" role="radiogroup" aria-label="Category"></div>
+          </div>
+
+          <label class="field"><span class="field-label">Short tagline &amp; description <small id="taglineCount">0 / 160</small></span>
+            <textarea id="aTagline" class="input input-fill" rows="3" required maxlength="160" placeholder="Describe the vibe, audio, or story behind your station…"></textarea></label>
+
+          <label class="field"><span class="field-label">Thumbnail / cover image URL <small>Optional</small></span>
+            <input id="aThumb" class="input input-fill" type="url" maxlength="400" placeholder="https://your-ambient-app.in/cover.jpg" autocomplete="off" /></label>
+          <p id="thumbStatus" class="field-status hidden" role="status"></p>
+          <div class="guideline-box">
+            <div class="guideline-thumb" id="gThumb" aria-hidden="true"></div>
+            <div><b>Artwork guidelines</b><p>Recommended: 1200×675px (16:9) or 800×800px (1:1), JPG / PNG / WebP. Leave it blank and a live screenshot of your site is used.</p></div>
+          </div>
+
+          <div class="field-row">
+            <label class="field"><span class="field-label">Creator name / handle</span>
+              <input id="aCreator" class="input input-fill" type="text" maxlength="60" placeholder="e.g. @aarav_sound" autocomplete="off" /></label>
+            <label class="field"><span class="field-label">Email for review updates</span>
+              <input id="aEmail" class="input input-fill" type="email" maxlength="120" placeholder="you@domain.com" autocomplete="email" /></label>
+          </div>
+
+          <div class="form-actions">
+            <button id="appSubmit" class="btn btn-primary btn-lg" type="submit">Submit for review <span aria-hidden="true">→</span></button>
+            <p class="form-actions-note">Submissions are reviewed within 24–48 hours.</p>
+          </div>
+          <p id="appError" class="form-error hidden" role="alert"></p>
+        </form>
+      </section>
+
+      <section class="form-card success-card hidden" id="appSuccess" aria-live="polite">
+        <div class="success-icon" aria-hidden="true">✓</div>
+        <h2>Submitted for review</h2>
+        <p>Thanks! Your station is in the queue. If it's approved it appears in the directory — thumbnail and all. You don't need to do anything else.</p>
+        <div class="form-actions form-actions-center">
+          <a href="/" class="btn btn-primary">Back to Discover</a>
+          <button id="appAnother" class="btn btn-soft" type="button">Submit another</button>
+        </div>
+      </section>
+    </div>
+
+    <aside class="form-aside">
+      <section class="side-card">
+        <div class="side-head"><h2><svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3l2.4 2 3.1-.3.9 3 2.7 1.6-1 3 1 3-2.7 1.6-.9 3-3.1-.3L12 21l-2.4-2-3.1.3-.9-3-2.7-1.6 1-3-1-3 2.7-1.6.9-3 3.1.3L12 3z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M8.5 12l2.5 2.5 4.5-5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Submission guidelines</h2></div>
+        <ul class="tick-list tick-list-plain">
+          <li>No intrusive ads or popups</li>
+          <li>Reliable HTTPS audio / web stream</li>
+          <li>Original or properly licensed ambient audio</li>
+          <li>Works on mobile &amp; desktop</li>
+        </ul>
+      </section>
+
+      <section class="side-card">
+        <div class="side-head side-head-plain"><h2 class="side-eyebrow">LIVE DIRECTORY PREVIEW</h2><span class="status-pill status-pill-sm"><span class="live-dot"></span>Live</span></div>
+        <article class="card card-preview">
+          <div class="card-thumb-wrap">
+            <img id="pvImg" class="card-thumb" src="thumbnails/placeholder.jpg" alt="" />
+            <span class="card-domain-pill" id="pvDomain">your-app.in</span>
+            <span class="card-play" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg></span>
+          </div>
+          <div class="card-body">
+            <h3 class="card-title" id="pvName">Mumbai Local Rain</h3>
+            <p class="card-tagline" id="pvTagline">Distant thunder, rhythmic rail clatter, and warm monsoon…</p>
+            <div class="card-footer"><span class="tag" id="pvCat">Category</span><span class="card-meta"><span class="card-live"><span class="live-dot"></span>New</span></span></div>
+          </div>
+        </article>
+      </section>
+
+      <section class="side-card side-card-soft">
+        <div class="side-head"><h2>Need help or custom stems?</h2></div>
+        <p class="side-note">Building a custom WebAudio integration or submitting multiple stations? Message the curator and we'll sort it out.</p>
+        <a class="btn btn-white btn-sm" href="https://wa.me/918853487447" target="_blank" rel="noopener">Message on WhatsApp</a>
+      </section>
+    </aside>
+  </div>
+</main>
+
+<script src="js/apps-data.js"></script>
+<script src="js/firebase-config.js"></script>
+<script src="js/shell.js"></script>
+<script src="js/submit.js"></script>
+<script type="module" src="js/firebase-app.mjs"></script>
+</body>
+</html>

@@ -56,15 +56,9 @@ curl -sI https://example.com | grep -i "x-frame-options\|content-security-policy
 ```
 If you see `X-Frame-Options: DENY` or `SAMEORIGIN`, or a CSP with `frame-ancestors`, set `embeddable: false`.
 
-## Submissions via WhatsApp
+## Submitting an app or station
 
-The "Submit your app" form doesn't upload anywhere — it composes a WhatsApp message (name, URL, description) and opens `wa.me/918853487447` with it prefilled. No thumbnail needed from the submitter (it's captured live from their URL); when you add their entry to `js/apps-data.js`, grab a fallback image yourself, e.g.:
-
-```bash
-curl -sL "https://image.thum.io/get/width/800/crop/500/noanimate/https://their-app-url.example.com" -o thumbnails/their-app-id.jpg
-```
-
-To change the WhatsApp number, edit `WHATSAPP_NUMBER` near the top of [`js/app.js`](js/app.js) (country code + number, no `+` or spaces).
+`submit.html` is the public form (name, URL, category, tagline, optional thumbnail URL, creator handle, email) with a live preview of the directory card. It checks the URL isn't already listed, loads the thumbnail in the browser to verify it, and writes to the Firestore `appRequests` collection — **create-only from the browser, bounded fields, https links only; unreadable to everyone but the admin**. Review it in `/admin.html` → **Apps**: edit anything, tick/untick "allow it to load inside the player", then **Approve** copies it into `apps` (plus the zeroed `appStats` / `reactions` / `ratings` docs the directory increments) and deletes the request. With no thumbnail URL the card uses a live screenshot, as for every other app. There's still a WhatsApp link on the page for anyone who'd rather message.
 
 ## Automatic down-app handling
 
@@ -143,11 +137,19 @@ Since the form now lives on its own page, Boost (from the leaderboard or "Your e
 
 **Shareable cards** — a 📤 Share button next to every leaderboard entry, in "Your entries," and right after submitting a bid (before it's even approved — "I just bid ₹250" is still worth sharing, the FOMO doesn't need to wait for review). Rendered entirely client-side with `<canvas>` (`buildShareCanvas()` in `js/promote-shared.js`) — a 1080×1080 gradient card with the rank (or bid, for a pending one), name, platform, and a CTA back to `promote.html`. No backend, no image hosting. Uses the Web Share API with a real file where that's supported (Android Chrome, iOS Safari 16.4+) so it drops straight into WhatsApp/Instagram's native share sheet; falls back to downloading the PNG plus opening a WhatsApp share with the caption text on browsers that can't share files (most desktop ones).
 
-### Community songs (banner → review → live)
+### Community songs (submit → review → live)
 
-A "🎵 Made a song?" banner at the top of the homepage opens a modal (`js/songs.js`) where anyone can submit a title, artist, and https link. That writes to `songRequests` — **create-only from the browser, bounded fields, https links only**; nobody but the admin can read, edit, or delete it. Nothing is public until approved. Approved songs live in `songs` (public read, admin-only write) and show as a "Community songs" strip under the hero (hidden while empty); YouTube links get their thumbnail automatically.
+`songs.html` lists approved songs and plays them in a persistent bottom player; `songs-submit.html` is the "Add your song" form. **Audio must be a Google Drive file link** (shared as "Anyone with the link") — Spotify / SoundCloud / YouTube links are rejected by the form *and* by `firestore.rules`. The form also takes a cover image URL (checked by actually loading it; 1200×675 or 800×800 recommended), 1–3 mood tags, a note and an optional social link, and shows a live card preview. Playback streams from `drive.usercontent.google.com`; if the browser can't stream a file directly it falls back to Drive's own embedded preview player. (Drive can throttle or interstitial very large or very popular files — that's Drive's behaviour, not something this site controls.)
 
-**Review happens at `/admin.html`** (hosted, `noindex`). The password isn't in the page: it signs in with Firebase Auth email/password, and **`firestore.rules` is what enforces who's an admin** — `isAdmin()` requires an `admin: true` custom claim on the account, so the admin UI would show nothing (and every read/write would 403) for anyone else, whatever they do to the page's JS. The account was created once with the Admin SDK (`createUser` + `setCustomUserClaims(uid, { admin: true })`); to reset the password or add another admin, do the same with `serviceAccountKey.json`. Approving publishes the (editable) title/artist/link into `songs` under the request's own id, so re-approving can't duplicate; "Reject" deletes the request; the Live tab can take a song down.
+Submissions write to `songRequests` — **create-only from the browser, bounded fields**; nobody but the admin can read, edit, or delete it. Approved songs live in `songs` (public read, admin-only write); the homepage shows the latest three under "Community songs & ambient loops".
+
+**Review happens at `/admin.html`** (hosted, `noindex`) — you can play the track right in the review card. The password isn't in the page: it signs in with Firebase Auth email/password, and **`firestore.rules` is what enforces who's an admin** — `isAdmin()` requires an `admin: true` custom claim on the account, so the admin UI would show nothing (and every read/write would 403) for anyone else, whatever they do to the page's JS. The account was created once with the Admin SDK (`createUser` + `setCustomUserClaims(uid, { admin: true })`); to reset the password or add another admin, do the same with `serviceAccountKey.json`. Approving publishes the (editable) title/artist/link/cover into `songs` under the request's own id, so re-approving can't duplicate; "Reject" deletes the request; the Live tab can take a song down.
+
+### The player (bullet chat, stems, ticket, co-listen)
+
+Opening a station shows the station page: the station itself in an iframe, with **bullet chat** floating over it (the same live chat that fills the **Radio Chatter** panel — on/off, accent colour, speed and opacity are remembered), **Cabin Soundscape Stems** (six looping layers — engine, rattle, fog, rain, wind, rumble — synthesised in the browser with Web Audio and mixed on top of the station; `js/ambience.js`), quick **Honk / Chai / Rain / Vibe** reactions, and the sleep / focus timers. "Keep playing & browse" tucks the player away and leaves the station running under a floating **mini-player**; its ■ button stops it. The audio of a third-party station can't be controlled from here (cross-origin iframe), which is why the mixer is a separate layer and the mini-player offers stop / next rather than pause.
+
+**Midnight Passenger Ticket** (`js/ticket.js`) turns the current station into a collectible boarding slip — route, seat and ticket number are playful and derived from the station and your name — and draws it as a 1080×1920 story card you can save (Instagram Story / WhatsApp Status) or share. **Dost ko bithao** starts a *cabin*: a Realtime Database room (`rooms/{id}` in `database.rules.json`) listing who's seated, with shared sound-effect triggers; invite links look like `/?app=<id>&room=<id>` and drop the friend onto the same station with a seat waiting. Only seats and sound effects are synced — everyone's station audio plays on their own device. Rooms are tiny; delete stale ones from the Console if you like.
 
 ### Amplify (paid app rankings)
 
@@ -319,10 +321,20 @@ Two prompts, both in `js/app.js` "Install prompt" section:
 ## Structure
 
 ```
-index.html            Main page: hero, search, filters, grid, viewer, submit modal
-css/style.css          All styles (light + dark theme via CSS variables)
-js/apps-data.js        The list of apps — edit this to add/remove entries
-js/app.js               All behaviour: filtering, viewer, favorites, install prompt, etc.
+index.html            Home (Discover) + the station player, ticket/co-listen modal, timer, feedback modal
+songs.html            Community Songs directory with the persistent song player
+songs-submit.html     "Add your song" form (Google Drive audio link + cover image)
+submit.html           "Submit an app or station" form
+css/style.css         The whole design system (light "Electric Violet" theme, Plus Jakarta Sans + Inter)
+js/shell.js           Header, footer, mobile tab bar, toast — injected on every page — plus shared helpers (LIUtil)
+js/apps-data.js       The list of apps — edit this to add/remove entries
+js/app.js             Directory, filters, player lifecycle, mini-player, timers, ratings, chat feed, feedback, install prompt
+js/bullets.js         Bullet-chat overlay and its style panel
+js/ambience.js        Web Audio engine: soundscape stems + sound effects
+js/ticket.js          Passenger ticket, 9:16 story card, and the co-listen cabin
+js/songs.js           Homepage songs strip + the Community Songs page and its player
+js/songs-submit.js    Add-your-song form logic
+js/submit.js          Submit-an-app form logic
 manifest.webmanifest    PWA manifest
 service-worker.js       Offline caching for the app shell (not the third-party apps)
 offline.html            Shown when offline and a page isn't cached
@@ -356,7 +368,6 @@ css/amplify.css          Styles for amplify.html/amplify-submit.html + the homep
 js/amplify-shared.js     Constants/helpers shared across all three Amplify surfaces
 js/amplify.js            Rankings page rendering
 js/amplify-submit.js     The submission form's logic
-js/songs.js              Homepage "Made a song?" banner, submit modal, and Community songs strip
-admin.html               Hosted admin (Firebase email/password + admin claim) for reviewing song submissions
+admin.html               Hosted admin (Firebase email/password + admin claim) for reviewing song and app submissions
 admin-tool/              Local-only approval tool for promote.html + Amplify submissions — gitignored, never pushed
 ```

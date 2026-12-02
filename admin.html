@@ -45,6 +45,16 @@
   .live-title { font-weight: 700; font-size: 14.5px; }
   .live-sub { font-size: 12.5px; color: var(--text-dim); }
   .empty { color: var(--text-faint); padding: 40px 0; text-align: center; }
+  .cover-row { display: flex; gap: 14px; align-items: flex-start; margin: 10px 0 4px; }
+  .cover-row img { width: 96px; height: 96px; object-fit: cover; border-radius: 10px; background: var(--bg-elev-2); flex-shrink: 0; }
+  .cover-row .cover-info { flex: 1; min-width: 0; }
+  .chips { display: flex; gap: 6px; flex-wrap: wrap; margin: 6px 0; }
+  .chip { background: var(--bg-elev-2); border: 1px solid var(--border); border-radius: 999px; padding: 2px 10px; font-size: 12px; color: var(--text-dim); }
+  audio { width: 100%; margin-top: 10px; height: 36px; }
+  .check { flex-direction: row; align-items: center; gap: 8px; }
+  .check input { width: auto; }
+  select { background: var(--bg-elev-2); border: 1px solid var(--border); color: var(--text); border-radius: 8px; padding: 10px 12px; font-size: 14px; font-family: inherit; width: 100%; }
+  .warn { color: #fbbf24; font-size: 12.5px; margin: 6px 0 0; }
 </style>
 </head>
 <body>
@@ -62,16 +72,18 @@
 <div id="appView" class="hidden">
   <div class="topbar">
     <div>
-      <h1>🎵 Song submissions</h1>
+      <h1>🎧 Review queue</h1>
       <p class="sub" id="signedInAs"></p>
     </div>
     <button id="signOutBtn" class="btn-ghost" type="button">Sign out</button>
   </div>
   <div class="tabs">
-    <button class="tab active" data-tab="pending" type="button">Pending <span id="pendingCount" class="count hidden">0</span></button>
-    <button class="tab" data-tab="live" type="button">Live</button>
+    <button class="tab active" data-tab="pending" type="button">Songs <span id="pendingCount" class="count hidden">0</span></button>
+    <button class="tab" data-tab="apps" type="button">Apps <span id="appsCount" class="count hidden">0</span></button>
+    <button class="tab" data-tab="live" type="button">Live songs</button>
   </div>
   <div id="pendingPanel"></div>
+  <div id="appsPanel" class="hidden"></div>
   <div id="livePanel" class="hidden"></div>
 </div>
 
@@ -82,7 +94,7 @@
   const { initializeApp } = await import(`https://www.gstatic.com/firebasejs/${SDK}/firebase-app.js`);
   const { getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut } =
     await import(`https://www.gstatic.com/firebasejs/${SDK}/firebase-auth.js`);
-  const { getFirestore, collection, getDocs, doc, setDoc, deleteDoc, serverTimestamp } =
+  const { getFirestore, collection, getDocs, doc, getDoc, setDoc, deleteDoc, serverTimestamp } =
     await import(`https://www.gstatic.com/firebasejs/${SDK}/firebase-firestore.js`);
 
   const app = initializeApp(cfg);
@@ -135,6 +147,7 @@
   document.querySelectorAll(".tab").forEach((t) => t.addEventListener("click", () => {
     document.querySelectorAll(".tab").forEach((x) => x.classList.toggle("active", x === t));
     $("pendingPanel").classList.toggle("hidden", t.dataset.tab !== "pending");
+    $("appsPanel").classList.toggle("hidden", t.dataset.tab !== "apps");
     $("livePanel").classList.toggle("hidden", t.dataset.tab !== "live");
   }));
 
@@ -160,6 +173,16 @@
     return l;
   }
   const isHttps = (u) => /^https:\/\/.+/i.test(u);
+  // Same shapes songs-submit.js accepts; returns the Drive file id or null.
+  function driveId(url) {
+    let u; try { u = new URL(String(url).trim()); } catch (e) { return null; }
+    if (u.protocol !== "https:" || u.hostname !== "drive.google.com") return null;
+    const m = u.pathname.match(/\/file\/d\/([\w-]{10,})/);
+    const id = m ? m[1] : u.searchParams.get("id");
+    return id && /^[\w-]{10,}$/.test(id) ? id : null;
+  }
+  function slugify(s) { return String(s).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40) || "station"; }
+  function domainOf(u) { try { return new URL(u).hostname.replace(/^www\./, ""); } catch (e) { return ""; } }
 
   /* ---------------- Pending ---------------- */
   async function loadPending() {
@@ -183,19 +206,33 @@
     const title = el("input", { value: r.title, maxLength: 80 });
     const artist = el("input", { value: r.artist, maxLength: 60 });
     const url = el("input", { value: r.url, maxLength: 300, type: "url" });
+    const cover = el("input", { value: r.coverUrl || "", maxLength: 400, type: "url", placeholder: "https://… (optional)" });
+    const social = el("input", { value: r.social || "", maxLength: 120 });
     const card = el("div", { className: "card" });
 
-    const listen = el("a", { className: "listen", href: r.url, target: "_blank", rel: "noopener noreferrer", textContent: "▶ Open the link to listen first" });
     const approve = el("button", { className: "btn-approve", type: "button", textContent: "✓ Approve — make live" });
     const reject = el("button", { className: "btn-danger", type: "button", textContent: "✕ Reject" });
 
+    // Listen right here — straight from the submitter's Drive file.
+    const id = driveId(r.url);
+    const media = [];
+    if (id) {
+      const audio = el("audio", { controls: true, preload: "none", src: `https://drive.usercontent.google.com/download?id=${encodeURIComponent(id)}&export=download` });
+      media.push(audio);
+    } else {
+      media.push(el("p", { className: "warn", textContent: "⚠ Not a Google Drive file link — fix it below or reject." }));
+    }
+    const listen = el("a", { className: "listen", href: r.url, target: "_blank", rel: "noopener noreferrer", textContent: "▶ Open in Drive (if the player above can't stream it)" });
+
     approve.addEventListener("click", async () => {
-      if (!isHttps(url.value.trim()) || !title.value.trim() || !artist.value.trim()) { alert("Title, artist and an https link are required."); return; }
+      if (!driveId(url.value) || !title.value.trim() || !artist.value.trim()) { alert("Title, artist and a Google Drive file link are required."); return; }
+      if (cover.value.trim() && !isHttps(cover.value.trim())) { alert("The cover image link must start with https://"); return; }
       approve.disabled = reject.disabled = true;
       try {
         // Published under the request's own id, so re-approving can never create a duplicate.
         await setDoc(doc(db, "songs", r.id), {
           title: title.value.trim(), artist: artist.value.trim(), url: url.value.trim(),
+          coverUrl: cover.value.trim(), social: social.value.trim(), tags: r.tags || [],
           note: r.note || "", approvedAt: serverTimestamp()
         });
         await deleteDoc(doc(db, "songRequests", r.id));
@@ -214,13 +251,101 @@
 
     card.append(
       el("div", { className: "card-grid" }, [
-        field("Title", title), field("Artist", artist), field("Link", url, true)
-      ]),
-      el("div", { className: "meta", textContent: "submitted " + ago(r.submittedAt) }),
-      listen
+        field("Title", title), field("Artist", artist), field("Drive link", url, true),
+        field("Cover image link", cover, true), field("Artist profile / social", social, true)
+      ])
     );
+    if (r.coverUrl && isHttps(r.coverUrl)) {
+      card.append(el("div", { className: "cover-row" }, [
+        el("img", { src: r.coverUrl, alt: "", referrerPolicy: "no-referrer" }),
+        el("div", { className: "cover-info" }, [
+          el("div", { className: "chips" }, (r.tags || []).map((t) => el("span", { className: "chip", textContent: t })))
+        ])
+      ]));
+    } else if (r.tags && r.tags.length) {
+      card.append(el("div", { className: "chips" }, r.tags.map((t) => el("span", { className: "chip", textContent: t }))));
+    }
+    card.append(...media, el("div", { className: "meta", textContent: "submitted " + ago(r.submittedAt) }), listen);
     if (r.note) card.append(el("p", { className: "note", textContent: "“" + r.note + "”" }));
     card.append(el("div", { className: "actions", style: "margin-top:14px" }, [approve, reject]));
+    return card;
+  }
+
+  /* ---------------- App / station submissions ---------------- */
+  async function loadApps() {
+    const panel = $("appsPanel");
+    panel.replaceChildren(el("p", { className: "empty", textContent: "Loading…" }));
+    const snap = await getDocs(collection(db, "appRequests"));
+    const rows = [];
+    snap.forEach((d) => rows.push({ id: d.id, ...d.data() }));
+    rows.sort((a, b) => ((a.submittedAt && a.submittedAt.seconds) || 0) - ((b.submittedAt && b.submittedAt.seconds) || 0));
+
+    const badge = $("appsCount");
+    badge.textContent = rows.length;
+    badge.classList.toggle("hidden", !rows.length);
+
+    panel.replaceChildren();
+    if (!rows.length) { panel.append(el("p", { className: "empty", textContent: "No apps waiting for review. 🎉" })); return; }
+    rows.forEach((r) => panel.append(appCard(r)));
+  }
+
+  function appCard(r) {
+    const name = el("input", { value: r.name, maxLength: 60 });
+    const url = el("input", { value: r.url, maxLength: 300, type: "url" });
+    const category = el("input", { value: r.category, maxLength: 40 });
+    const tagline = el("input", { value: r.tagline, maxLength: 160 });
+    const thumb = el("input", { value: r.thumbnail || "", maxLength: 400, type: "url", placeholder: "blank = live screenshot" });
+    const embeddable = el("input", { type: "checkbox", checked: true });
+    const card = el("div", { className: "card" });
+
+    const open = el("a", { className: "listen", href: r.url, target: "_blank", rel: "noopener noreferrer", textContent: "↗ Open it and check it first" });
+    const approve = el("button", { className: "btn-approve", type: "button", textContent: "✓ Approve — add to directory" });
+    const reject = el("button", { className: "btn-danger", type: "button", textContent: "✕ Reject" });
+
+    approve.addEventListener("click", async () => {
+      const u = url.value.trim(), n = name.value.trim(), t = tagline.value.trim(), c = category.value.trim(), th = thumb.value.trim();
+      if (!isHttps(u) || !n || !t || !c) { alert("Name, https URL, category and tagline are required."); return; }
+      if (th && !isHttps(th)) { alert("The thumbnail link must start with https://"); return; }
+      approve.disabled = reject.disabled = true;
+      try {
+        let id = slugify(n), i = 2;
+        while ((await getDoc(doc(db, "apps", id))).exists()) id = slugify(n) + "-" + i++;
+        await setDoc(doc(db, "apps", id), {
+          id, name: n, url: u, domain: domainOf(u), tagline: t, category: c, thumbnail: th,
+          embeddable: embeddable.checked, addedAt: new Date().toISOString().slice(0, 10),
+          author: (r.creator || "").slice(0, 60)
+        });
+        // Seed the counters the directory increments (rules only let visitors bump them).
+        await setDoc(doc(db, "appStats", id), { plays: 0 });
+        await setDoc(doc(db, "reactions", id), { fire: 0, heart: 0, sad: 0 });
+        await setDoc(doc(db, "ratings", id), { sum: 0, count: 0 });
+        await deleteDoc(doc(db, "appRequests", r.id));
+        refreshAll();
+      } catch (e) {
+        alert("Failed: " + e.message);
+        approve.disabled = reject.disabled = false;
+      }
+    });
+    reject.addEventListener("click", async () => {
+      if (!confirm(`Reject "${r.name}"? This deletes the request.`)) return;
+      approve.disabled = reject.disabled = true;
+      try { await deleteDoc(doc(db, "appRequests", r.id)); refreshAll(); }
+      catch (e) { alert("Failed: " + e.message); approve.disabled = reject.disabled = false; }
+    });
+
+    card.append(el("div", { className: "card-grid" }, [
+      field("Name", name), field("Category", category), field("URL", url, true),
+      field("Tagline", tagline, true), field("Thumbnail link", thumb, true)
+    ]));
+    if (r.thumbnail && isHttps(r.thumbnail)) {
+      card.append(el("div", { className: "cover-row" }, [el("img", { src: r.thumbnail, alt: "", referrerPolicy: "no-referrer" })]));
+    }
+    const embedRow = el("label", { className: "check" }, [embeddable, "Allow it to load inside the player (untick if the site blocks framing)"]);
+    card.append(
+      el("div", { className: "meta", textContent: `by ${r.creator || "—"}${r.email ? " · " + r.email : ""} · submitted ${ago(r.submittedAt)}` }),
+      open, el("div", { style: "margin-top:10px" }, [embedRow]),
+      el("div", { className: "actions", style: "margin-top:6px" }, [approve, reject])
+    );
     return card;
   }
 
@@ -248,6 +373,7 @@
           el("div", {}, [
             el("div", { className: "live-title", textContent: s.title }),
             el("div", { className: "live-sub", textContent: s.artist + " · live " + ago(s.approvedAt) }),
+            el("div", { className: "chips" }, (s.tags || []).map((t) => el("span", { className: "chip", textContent: t }))),
             el("a", { className: "listen", href: s.url, target: "_blank", rel: "noopener noreferrer", textContent: s.url.slice(0, 60) })
           ]),
           remove
@@ -256,7 +382,7 @@
     });
   }
 
-  function refreshAll() { loadPending(); loadLive(); }
+  function refreshAll() { loadPending(); loadApps(); loadLive(); }
 </script>
 </body>
 </html>

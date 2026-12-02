@@ -1,4 +1,4 @@
-const CACHE_NAME = "listenit-v32";
+const CACHE_NAME = "listenit-v33";
 const APP_SHELL = [
   "/",
   "/index.html",
@@ -20,6 +20,15 @@ const APP_SHELL = [
   "/js/amplify.js",
   "/js/amplify-submit.js",
   "/js/songs.js",
+  "/js/shell.js",
+  "/js/ambience.js",
+  "/js/bullets.js",
+  "/js/ticket.js",
+  "/js/songs-submit.js",
+  "/js/submit.js",
+  "/songs.html",
+  "/songs-submit.html",
+  "/submit.html",
   "/manifest.webmanifest",
   "/offline.html",
   "/icons/icon-192.png",

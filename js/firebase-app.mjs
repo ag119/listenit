@@ -406,7 +406,30 @@ async function init() {
         title: String(data.title || "").trim().slice(0, 80),
         artist: String(data.artist || "").trim().slice(0, 60),
         url: String(data.url || "").trim().slice(0, 300),
-        note: String(data.note || "").trim().slice(0, 140),
+        coverUrl: String(data.coverUrl || "").trim().slice(0, 400),
+        social: String(data.social || "").trim().slice(0, 120),
+        tags: Array.isArray(data.tags) ? data.tags.map((t) => String(t).slice(0, 30)).slice(0, 3) : [],
+        note: String(data.note || "").trim().slice(0, 250),
+        submittedAt: serverTimestamp()
+      });
+      return ref.id;
+    } catch (e) {
+      return null;
+    }
+  };
+
+  /* ---------------- App / station submissions (submit.html + admin.html) ---------------- */
+  window.ListenIt.submitAppRequest = async (data) => {
+    try {
+      const ref = doc(collection(db, "appRequests"));
+      await setDoc(ref, {
+        name: String(data.name || "").trim().slice(0, 60),
+        url: String(data.url || "").trim().slice(0, 300),
+        category: String(data.category || "").trim().slice(0, 40),
+        tagline: String(data.tagline || "").trim().slice(0, 160),
+        thumbnail: String(data.thumbnail || "").trim().slice(0, 400),
+        creator: String(data.creator || "").trim().slice(0, 60),
+        email: String(data.email || "").trim().slice(0, 120),
         submittedAt: serverTimestamp()
       });
       return ref.id;
@@ -535,6 +558,88 @@ async function init() {
         };
         onValue(cloudsRef, handler);
         return () => off(cloudsRef, "value", handler);
+      };
+
+      /* ---------------- Co-listen rooms ("Dost ko bithao") ----------------
+       * A room is just an id (the invite), the station it's on, who's
+       * seated, and a create-only stream of shared sound-effect triggers.
+       * Seats are removed automatically when a member disconnects.
+       */
+      const ROOM_ID_CHARS = "abcdefghjkmnpqrstuvwxyz23456789";
+      function newRoomId() {
+        let id = "";
+        for (let i = 0; i < 6; i++) id += ROOM_ID_CHARS[Math.floor(Math.random() * ROOM_ID_CHARS.length)];
+        return id;
+      }
+      window.ListenIt.createRoom = async (appId) => {
+        if (!user) return null;
+        const roomId = newRoomId();
+        try {
+          await update(ref(rtdb, `rooms/${roomId}`), { appId: String(appId).slice(0, 60), createdAt: serverTimestamp() });
+          return roomId;
+        } catch (e) {
+          return null;
+        }
+      };
+      window.ListenIt.getRoom = async (roomId) => {
+        try {
+          const snap = await get(ref(rtdb, `rooms/${roomId}`));
+          return snap.exists() ? snap.val() : null;
+        } catch (e) {
+          return null;
+        }
+      };
+      let myRoomRef = null;
+      window.ListenIt.joinRoom = async (roomId, name, seat) => {
+        if (!user) return false;
+        try {
+          if (myRoomRef) { try { await set(myRoomRef, null); } catch (e) { /* ignore */ } }
+          myRoomRef = ref(rtdb, `rooms/${roomId}/members/${user.uid}`);
+          onDisconnect(myRoomRef).remove();
+          await set(myRoomRef, { name: String(name).slice(0, 24), seat: String(seat).slice(0, 6), joinedAt: serverTimestamp() });
+          return true;
+        } catch (e) {
+          return false;
+        }
+      };
+      window.ListenIt.leaveRoom = async () => {
+        if (!myRoomRef) return;
+        const r = myRoomRef;
+        myRoomRef = null;
+        try { await set(r, null); } catch (e) { /* ignore */ }
+      };
+      window.ListenIt.subscribeRoom = (roomId, onMembers, onEvent) => {
+        const membersRef = ref(rtdb, `rooms/${roomId}/members`);
+        const eventsRef = ref(rtdb, `rooms/${roomId}/events`);
+        const mh = (snap) => {
+          const val = snap.val() || {};
+          onMembers(Object.keys(val).map((uid) => ({ uid, mine: !!user && uid === user.uid, ...val[uid] }))
+            .sort((a, b) => (a.joinedAt || 0) - (b.joinedAt || 0)));
+        };
+        const joinedAt = Date.now();
+        const seen = new Set();
+        const eh = (snap) => {
+          const val = snap.val() || {};
+          Object.keys(val).forEach((id) => {
+            if (seen.has(id)) return;
+            seen.add(id);
+            // Only react to events that happened after we got here — the
+            // room's backlog isn't something to replay on join.
+            if ((val[id].createdAt || 0) >= joinedAt - 2000) onEvent({ id, mine: false, ...val[id] });
+          });
+        };
+        onValue(membersRef, mh);
+        onValue(eventsRef, eh);
+        return () => { off(membersRef, "value", mh); off(eventsRef, "value", eh); };
+      };
+      window.ListenIt.sendRoomEvent = async (roomId, type, name) => {
+        if (!user) return false;
+        try {
+          await set(push(ref(rtdb, `rooms/${roomId}/events`)), { type, name: String(name).slice(0, 24), createdAt: serverTimestamp() });
+          return true;
+        } catch (e) {
+          return false;
+        }
       };
     } catch (e) {
       console.warn("[ListenIt] Live user count / message clouds unavailable", e);

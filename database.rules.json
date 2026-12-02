@@ -11,6 +11,40 @@
       }
     },
 
+    // Co-listen ("Dost ko bithao") rooms — a short-lived shared cabin: who's
+    // seated plus a create-only stream of shared sound-effect triggers.
+    // Anyone with the room id can read it (the id is the invite). Members
+    // only ever write their own seat; events can be created, never edited.
+    "rooms": {
+      "$roomId": {
+        ".read": true,
+        ".validate": "$roomId.length >= 4 && $roomId.length <= 12",
+        "appId": { ".write": "auth != null && !data.exists()", ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 60" },
+        "createdAt": { ".write": "auth != null && !data.exists()", ".validate": "newData.val() == now" },
+        "members": {
+          "$uid": {
+            ".write": "auth != null && auth.uid === $uid",
+            ".validate": "newData.hasChildren(['name', 'seat', 'joinedAt'])",
+            "name": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 24" },
+            "seat": { ".validate": "newData.isString() && newData.val().length <= 6" },
+            "joinedAt": { ".validate": "newData.val() == now || newData.val() == data.val()" },
+            "$other": { ".validate": false }
+          }
+        },
+        "events": {
+          "$eventId": {
+            ".write": "auth != null && !data.exists()",
+            ".validate": "newData.hasChildren(['type', 'name', 'createdAt'])",
+            "type": { ".validate": "newData.isString() && (newData.val() == 'honk' || newData.val() == 'chai' || newData.val() == 'rain' || newData.val() == 'breeze' || newData.val() == 'vibe')" },
+            "name": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 24" },
+            "createdAt": { ".validate": "newData.val() == now" },
+            "$other": { ".validate": false }
+          }
+        },
+        "$other": { ".validate": false }
+      }
+    },
+
     // Floating "message cloud" board — see js/app.js / README "Message
     // clouds". A cloud is create-then-increment-only: the client can make a
     // new one, or bump an existing one's replyCount/expiresAt together with

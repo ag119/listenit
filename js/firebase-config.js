@@ -62,5 +62,12 @@ window.ListenIt = {
   async submitFeaturedAppRequest() { return null; },
   async deleteFeaturedAppRequest() { return false; },
   async getSongs() { return []; },
-  async submitSongRequest() { return null; }
+  async submitSongRequest() { return null; },
+  async submitAppRequest() { return null; },
+  async createRoom() { return null; },
+  async getRoom() { return null; },
+  async joinRoom() { return false; },
+  async leaveRoom() {},
+  subscribeRoom() { return () => {}; },
+  async sendRoomEvent() { return false; }
 };

@@ -19,16 +19,18 @@
     async getApps() { return []; }
   };
 
+
   /* ---------------- Body scroll lock ----------------
    * Plain `overflow: hidden` on <body> doesn't reliably stop the page from
-   * moving on iOS Safari — the underlying page can still shift while a
-   * full-screen overlay is open, which on notched iPhones showed up as a
-   * gap at the top with the grid/header peeking through above the viewer.
-   * The standard fix: pin body in place with a negative top offset instead
-   * of just hiding overflow, then restore the exact scroll position after.
+   * moving on iOS Safari, so body is pinned in place with a negative top
+   * offset and the exact scroll position restored afterwards. Reference-
+   * counted, because the player overlay and a modal (feedback, ticket, …)
+   * can be open at the same time.
    */
   let lockedScrollY = 0;
+  let lockCount = 0;
   function lockBodyScroll() {
+    if (lockCount++ > 0) return;
     lockedScrollY = window.scrollY;
     document.body.style.position = "fixed";
     document.body.style.top = -lockedScrollY + "px";
@@ -37,6 +39,8 @@
     document.body.style.overflow = "hidden";
   }
   function unlockBodyScroll() {
+    if (lockCount === 0) return;
+    if (--lockCount > 0) return;
     document.body.style.position = "";
     document.body.style.top = "";
     document.body.style.left = "";
@@ -52,36 +56,20 @@
   // whose id matches a static entry overrides it; anything else is added.
   let appsList = APPS.slice();
 
-  /* ---------------- Theme ---------------- */
-  const root = document.documentElement;
-  const themeToggle = document.getElementById("themeToggle");
-  const sunIcon = document.getElementById("themeIconSun");
-  const moonIcon = document.getElementById("themeIconMoon");
+  /* ---------------- Tiny event bus (player ⇄ bullets / ticket modules) ---------------- */
+  const bus = {};
+  function on(evt, fn) { (bus[evt] = bus[evt] || []).push(fn); }
+  function emit(evt, payload) { (bus[evt] || []).forEach((fn) => { try { fn(payload); } catch (e) { console.warn("[ListenIt]", evt, e); } }); }
 
-  function applyTheme(theme) {
-    if (theme === "light") {
-      root.setAttribute("data-theme", "light");
-      sunIcon.classList.remove("hidden");
-      moonIcon.classList.add("hidden");
-    } else {
-      root.setAttribute("data-theme", "dark");
-      sunIcon.classList.add("hidden");
-      moonIcon.classList.remove("hidden");
-    }
+  function esc(s) {
+    return String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   }
-
-  const savedTheme = localStorage.getItem("listenit-theme");
-  if (savedTheme) {
-    applyTheme(savedTheme);
-  } else {
-    applyTheme(window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark");
+  // Only ever render http(s) links/images from data that may have come from a
+  // submission form — never javascript:/data: URLs.
+  function safeUrl(u) {
+    if (!u) return "";
+    try { const x = new URL(u, location.href); return x.protocol === "https:" || x.protocol === "http:" ? x.href : ""; } catch (e) { return ""; }
   }
-
-  themeToggle.addEventListener("click", () => {
-    const next = root.getAttribute("data-theme") === "light" ? "dark" : "light";
-    applyTheme(next);
-    localStorage.setItem("listenit-theme", next);
-  });
 
   /* ---------------- Favorites ---------------- */
   const FAV_KEY = "listenit-favorites";
@@ -186,10 +174,17 @@
       .catch(() => {});
   }
 
+
   /* ---------------- Chips / categories ---------------- */
   const chipsEl = document.getElementById("chips");
   let activeCategory = "All";
   let searchTerm = "";
+  const PAGE_SIZE = 24;
+  let shown = PAGE_SIZE;
+
+  function invalidateMix() { /* directory is a single ranked grid now — nothing cached to reset */ }
+
+  function resetPaging() { shown = PAGE_SIZE; }
 
   function renderChips() {
     // Recomputed each time, not cached — Firebase-sourced apps (see
@@ -201,20 +196,61 @@
       const btn = document.createElement("button");
       btn.className = "chip" + (cat === activeCategory ? " active" : "");
       btn.type = "button";
-      btn.textContent = cat;
+      btn.textContent = cat === "All" ? "All Radios" : cat;
       btn.addEventListener("click", () => {
         activeCategory = cat;
+        resetPaging();
         renderChips();
         renderGrid();
+        syncTabs();
         LI.trackEvent("filter_category", { category: cat });
       });
       chipsEl.appendChild(btn);
+    });
+    const corners = new Set(appsList.map((a) => a.category)).size;
+    document.getElementById("heroCorners").textContent = `Across ${corners} weird internet corners`;
+  }
+
+  /* ---------------- Quick vibe radar ---------------- */
+  const RADAR = [
+    { icon: "☕", label: "Chai Tapri", q: "chai" },
+    { icon: "🚌", label: "Night Bus", q: "bus" },
+    { icon: "🛣️", label: "Highway", q: "highway" },
+    { icon: "📼", label: "Cassette", q: "cassette" },
+    { icon: "🪕", label: "Folk", q: "folk" },
+    { icon: "🕺", label: "90s Hits", q: "90s" }
+  ];
+  const radarEl = document.getElementById("radarChips");
+  const searchInputEl = document.getElementById("searchInput");
+  function renderRadar() {
+    radarEl.innerHTML = "";
+    RADAR.forEach((r) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "radar-chip" + (searchTerm.toLowerCase() === r.q ? " active" : "");
+      btn.innerHTML = `<span aria-hidden="true">${r.icon}</span>${esc(r.label)}`;
+      btn.addEventListener("click", () => {
+        const same = searchTerm.toLowerCase() === r.q;
+        searchTerm = same ? "" : r.q;
+        searchInputEl.value = searchTerm;
+        activeCategory = "All";
+        resetPaging();
+        renderChips();
+        renderRadar();
+        renderGrid();
+        syncTabs();
+        if (!same) document.getElementById("directory").scrollIntoView({ behavior: "smooth", block: "start" });
+        LI.trackEvent("vibe_radar", { q: r.q });
+      });
+      radarEl.appendChild(btn);
     });
   }
 
   /* ---------------- Grid ---------------- */
   const gridEl = document.getElementById("grid");
   const emptyState = document.getElementById("emptyState");
+  const dirCount = document.getElementById("dirCount");
+  const dirEyebrow = document.getElementById("dirEyebrow");
 
   // Live screenshot via thum.io — free, no API key, no backend. Renders
   // straight from the app's own URL, so it's always current with no
@@ -249,10 +285,8 @@
 
   // Only fetch a live screenshot once a card actually scrolls near the
   // viewport, instead of firing one thum.io request per card the moment the
-  // grid renders. With a handful of apps that burst was harmless; with 18+
-  // it was enough simultaneous requests to trip thum.io's rate limit on
-  // every single page load (a valid-but-tiny "pay for an account" image —
-  // see MIN_LIVE_THUMB_BYTES above — for cards that lost the race).
+  // grid renders — a burst of simultaneous requests trips thum.io's rate
+  // limit (a valid-but-tiny "pay for an account" image, see above).
   const thumbObserver = "IntersectionObserver" in window
     ? new IntersectionObserver((entries, obs) => {
         entries.forEach((entry) => {
@@ -264,34 +298,51 @@
       }, { rootMargin: "400px 0px" })
     : null;
 
+  const HEART_SVG = '<svg width="17" height="17" viewBox="0 0 24 24" fill="none"><path d="M12 21s-6.7-4.35-9.3-8.1C1 10.1 1.6 6.6 4.6 5.2c2.2-1 4.6-.2 5.9 1.6l1.5 2 1.5-2c1.3-1.8 3.7-2.6 5.9-1.6 3 1.4 3.6 4.9 1.9 7.7C18.7 16.65 12 21 12 21z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>';
+
+  function chipFor(app, now) {
+    const plays = TRENDING[app.id] || 0;
+    if (now) return `<span class="card-chip card-chip-now"><span class="live-dot"></span>NOW PLAYING</span>`;
+    if (!isAppUp(app.id)) return `<span class="card-chip card-chip-down">Down</span>`;
+    if (plays > 0) return `<span class="card-chip"><span class="live-dot"></span>${plays} ${plays === 1 ? "play" : "plays"}</span>`;
+    return "";
+  }
+
   function cardTemplate(app) {
     const fav = isFavorite(app.id);
     const down = !isAppUp(app.id);
-    const plays = TRENDING[app.id] || 0;
     const rCount = ratingCount(app.id);
-    // Apps added via Firestore (see loadFirebaseApps) don't need a thumbnail
-    // file shipped with the site — fall back to the generic placeholder.
-    const fallbackThumb = app.thumbnail || "thumbnails/placeholder.jpg";
+    const now = currentApp && currentApp.id === app.id;
+    // Apps added via Firestore don't need a thumbnail file shipped with the
+    // site — a submitted thumbnail URL, else the generic placeholder.
+    const fallbackThumb = safeUrl(app.thumbnail) || "thumbnails/placeholder.jpg";
     const card = document.createElement("article");
-    card.className = "card" + (down ? " is-down" : "");
+    card.className = "card" + (down ? " is-down" : "") + (now ? " is-now" : "");
+    card.dataset.id = app.id;
     card.setAttribute("role", "button");
     card.setAttribute("tabindex", "0");
     card.setAttribute("aria-label", "Open " + app.name + (down ? " (currently down)" : ""));
 
+    const chip = chipFor(app, now);
+
+    const meta = down ? "Check ▸"
+      : rCount > 0 ? `⭐ ${avgRating(app.id).toFixed(1)} <small>(${rCount})</small>`
+      : `<span class="card-live"><span class="live-dot"></span>Live</span>`;
+
     card.innerHTML = `
       <div class="card-thumb-wrap">
-        <img class="card-thumb" src="${fallbackThumb}" alt="${app.name}" loading="lazy" />
-        <button class="card-fav ${fav ? "active" : ""}" type="button" aria-label="${fav ? "Remove from" : "Add to"} favorites" data-id="${app.id}">
-          <svg width="17" height="17" viewBox="0 0 24 24" fill="none"><path d="M12 21s-6.7-4.35-9.3-8.1C1 10.1 1.6 6.6 4.6 5.2c2.2-1 4.6-.2 5.9 1.6l1.5 2 1.5-2c1.3-1.8 3.7-2.6 5.9-1.6 3 1.4 3.6 4.9 1.9 7.7C18.7 16.65 12 21 12 21z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>
-        </button>
-        ${down ? `<span class="card-down-badge">Down</span>` : `<span class="card-cat">${app.category}</span>`}
+        <img class="card-thumb" src="${esc(fallbackThumb)}" alt="${esc(app.name)}" loading="lazy" />
+        ${chip}
+        <button class="card-fav ${fav ? "active" : ""}" type="button" aria-label="${fav ? "Remove from" : "Add to"} favorites">${HEART_SVG}</button>
+        <span class="card-domain-pill">${esc(app.domain || "")}</span>
+        <span class="card-play" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg></span>
       </div>
       <div class="card-body">
-        <h3 class="card-title">${app.name}</h3>
-        <p class="card-tagline">${down ? "Looks unreachable right now — tap to check anyway." : app.tagline}</p>
+        <h3 class="card-title">${esc(app.name)}</h3>
+        <p class="card-tagline">${down ? "Looks unreachable right now — tap to check anyway." : esc(app.tagline)}</p>
         <div class="card-footer">
-          <span class="card-domain">${app.domain}${rCount > 0 ? ` · ⭐ ${avgRating(app.id).toFixed(1)} (${rCount})` : ""}${plays > 0 ? ` · 🔥 ${plays}` : ""}</span>
-          <span class="card-open">${down ? "Check ▸" : "Play ▸"}</span>
+          <span class="tag">${esc(app.category)}</span>
+          <span class="card-meta">${meta}</span>
         </div>
       </div>
     `;
@@ -309,14 +360,15 @@
       e.currentTarget.classList.toggle("active", nowFav);
       e.currentTarget.setAttribute("aria-label", (nowFav ? "Remove from" : "Add to") + " favorites");
       if (activeCategory === "★ Favorites") renderGrid();
+      if (currentApp && currentApp.id === app.id) syncFavButtons();
       showToast(nowFav ? "Added to favorites" : "Removed from favorites");
       LI.trackEvent("toggle_favorite", { app_id: app.id, favorited: nowFav });
     });
 
     // Card paints immediately with the local fallback image, then upgrades
-    // to a live screenshot once it's actually near the viewport (see
-    // thumbObserver above). Skipped entirely for down apps.
-    if (!down) {
+    // to a live screenshot once it's near the viewport (see thumbObserver).
+    // Skipped for down apps, and for submissions that brought their own art.
+    if (!down && !(app.thumbnail && /^https?:/i.test(app.thumbnail))) {
       const imgEl = card.querySelector(".card-thumb");
       if (thumbObserver) {
         card._thumbLoad = { imgEl, app, fallback: fallbackThumb };
@@ -347,137 +399,65 @@
     });
   }
 
-  // Icon per category section when browsing "All" — similar apps
-  // (auto/bus/truck etc.) land in the same section instead of one
-  // undifferentiated wall of cards. Section (and Mix) ORDER is dynamic —
-  // see categoryWeightedScore below, not a fixed list here. An
-  // unrecognized category (e.g. a new one introduced via Firestore, see
-  // loadFirebaseApps) just gets a generic icon, nothing breaks.
-  const CATEGORY_ICONS = {
-    "Transit & Travel": "🚌",
-    "Shops & Street Corners": "💈",
-    "Work & Trade": "🧵",
-    "Festival & Occasions": "🪔",
-    "Regional & Folk": "🪕",
-    "Ambient Radio": "🎧",
-    "Beyond India": "🌍"
-  };
-
-  // "Mix" — one app per category, shown as its own section above the rest
-  // when browsing "All". Weighted toward each category's top-rated app,
-  // but not purely a popularity contest: MIX_DISCOVERY_CHANCE of the time
-  // it surfaces a different app from that category instead, so things
-  // without ratings yet still get seen. A category with no ratings at all
-  // just shuffles. Never surfaces a known-down app.
-  const MIX_DISCOVERY_CHANCE = 0.3;
-  let mixCache = null;
-  function invalidateMix() { mixCache = null; }
-
-  function pickMixApps() {
-    const byCategory = new Map();
-    appsList.forEach((app) => {
-      if (!isAppUp(app.id)) return;
-      if (!byCategory.has(app.category)) byCategory.set(app.category, []);
-      byCategory.get(app.category).push(app);
-    });
-
-    // Categories ranked by their pooled weighted score too — the best
-    // corners of the site lead Mix, not just an arbitrary fixed order.
-    const orderedCats = [...byCategory.keys()].sort(
-      (a, b) => categoryWeightedScore(b) - categoryWeightedScore(a)
-    );
-
-    return orderedCats.map((cat) => {
-      const pool = byCategory.get(cat);
-
-      // Top-ranked app(s) in the category by weighted score. A tie —
-      // most commonly because nobody here has been rated yet, so every
-      // app sits at the same site-wide mean — resolves to a random pick
-      // among the tied leaders. That's the "shuffle when there's no
-      // winner" case; it falls straight out of the formula instead of
-      // needing its own branch.
-      let best = -Infinity;
-      let leaders = [];
-      pool.forEach((a) => {
-        const score = appWeightedScore(a.id);
-        if (score > best) { best = score; leaders = [a]; }
-        else if (score === best) leaders.push(a);
-      });
-      const winner = leaders[Math.floor(Math.random() * leaders.length)];
-
-      // Discovery: only meaningful when there IS a clear winner to deviate
-      // from (if everyone's tied, this is already a full shuffle).
-      if (pool.length > leaders.length && Math.random() < MIX_DISCOVERY_CHANCE) {
-        const alternates = pool.filter((a) => !leaders.includes(a));
-        return alternates[Math.floor(Math.random() * alternates.length)];
-      }
-      return winner;
-    }).filter(Boolean);
-  }
-
-  function getMixApps() {
-    if (!mixCache) mixCache = pickMixApps();
-    return mixCache;
-  }
-
   function renderGrid() {
     const apps = filteredApps();
     gridEl.innerHTML = "";
+    dirCount.textContent = apps.length === 1 ? "1 station" : `${apps.length} stations`;
+    dirEyebrow.textContent = activeCategory === "★ Favorites" ? "YOUR FAVORITES"
+      : searchTerm ? "SEARCH RESULTS"
+      : activeCategory !== "All" ? activeCategory.toUpperCase()
+      : "01 / LIVE DIRECTORY";
     emptyState.classList.toggle("hidden", apps.length > 0);
+    if (activeCategory === "★ Favorites" && apps.length === 0) {
+      emptyState.querySelector(".empty-title").textContent = "No favorites yet.";
+      emptyState.querySelector("p:last-child").innerHTML = "Tap the ♥ on any station to keep it here.";
+    } else {
+      emptyState.querySelector(".empty-title").textContent = "No stations match that.";
+      emptyState.querySelector("p:last-child").innerHTML = 'Try a different word — or <a href="submit.html">submit your own</a>.';
+    }
     if (apps.length === 0) return;
 
-    // Only group into sections (Mix included) for the unfiltered "All"
-    // browse view — a specific category chip, Favorites, or a search are
-    // already a single focused list, sections would just add noise there.
-    if (activeCategory !== "All" || searchTerm) {
-      const flat = document.createElement("div");
-      flat.className = "grid";
-      apps.forEach((app) => flat.appendChild(cardTemplate(app)));
-      gridEl.appendChild(flat);
-      return;
-    }
+    nowCardId = currentApp ? currentApp.id : null;
+    const flat = document.createElement("div");
+    flat.className = "grid";
+    apps.slice(0, shown).forEach((app) => flat.appendChild(cardTemplate(app)));
+    gridEl.appendChild(flat);
 
-    const mixApps = getMixApps();
-    if (mixApps.length > 0) {
-      const mixSection = document.createElement("section");
-      mixSection.className = "category-section mix-section";
-      mixSection.innerHTML = `<h2 class="category-heading"><span aria-hidden="true">✨</span>Mix — one from every corner</h2>`;
-      const mixGrid = document.createElement("div");
-      mixGrid.className = "grid";
-      mixApps.forEach((app) => mixGrid.appendChild(cardTemplate(app)));
-      mixSection.appendChild(mixGrid);
-      gridEl.appendChild(mixSection);
+    if (apps.length > shown) {
+      const more = document.createElement("button");
+      more.type = "button";
+      more.className = "btn btn-soft show-more";
+      more.textContent = `Show more stations (${apps.length - shown} left)`;
+      more.addEventListener("click", () => { shown += PAGE_SIZE; renderGrid(); });
+      gridEl.appendChild(more);
     }
-
-    const byCategory = new Map();
-    apps.forEach((app) => {
-      if (!byCategory.has(app.category)) byCategory.set(app.category, []);
-      byCategory.get(app.category).push(app);
-    });
-    // Sections ordered by each category's pooled weighted rating — every
-    // app in it counted together — so the best-rated corners of the site
-    // lead, not a fixed hand-picked order. (Chips keep a stable order —
-    // see renderChips — since those are a navigation aid people build
-    // muscle memory for; reshuffling them by rating would just be
-    // confusing.)
-    const orderedCats = [...byCategory.keys()].sort(
-      (a, b) => categoryWeightedScore(b) - categoryWeightedScore(a)
-    );
-    orderedCats.forEach((cat) => {
-      const section = document.createElement("section");
-      section.className = "category-section";
-      section.innerHTML = `<h2 class="category-heading"><span aria-hidden="true">${CATEGORY_ICONS[cat] || "📻"}</span>${cat}</h2>`;
-      const grid = document.createElement("div");
-      grid.className = "grid";
-      byCategory.get(cat).forEach((app) => grid.appendChild(cardTemplate(app)));
-      section.appendChild(grid);
-      gridEl.appendChild(section);
-    });
   }
 
-  const searchInputEl = document.getElementById("searchInput");
+  // Cheap: only the card that just stopped/started being "now playing" is
+  // touched, so live thumbnails elsewhere aren't thrown away and refetched.
+  let nowCardId = null;
+  function markNowPlaying() {
+    const id = currentApp ? currentApp.id : null;
+    if (id === nowCardId) return;
+    [nowCardId, id].forEach((cid) => {
+      if (!cid) return;
+      const card = gridEl.querySelector(`.card[data-id="${CSS.escape(cid)}"]`);
+      const app = getApp(cid);
+      if (!card || !app) return;
+      const isNow = cid === id;
+      card.classList.toggle("is-now", isNow);
+      const old = card.querySelector(".card-chip");
+      if (old) old.remove();
+      const chipHtml = chipFor(app, isNow);
+      if (chipHtml) card.querySelector(".card-thumb").insertAdjacentHTML("afterend", chipHtml);
+    });
+    nowCardId = id;
+  }
+
   searchInputEl.addEventListener("input", (e) => {
     searchTerm = e.target.value;
+    resetPaging();
+    renderRadar();
     renderGrid();
   });
   searchInputEl.addEventListener("blur", () => {
@@ -489,11 +469,48 @@
     openViewer(pickRandomApp().id);
   });
 
-  /* ---------------- Viewer ---------------- */
+  // Grid / list layout (the mobile design's toggle) — remembered.
+  const viewGridBtn = document.getElementById("viewGrid");
+  const viewListBtn = document.getElementById("viewList");
+  function setView(mode) {
+    gridEl.classList.toggle("view-list", mode === "list");
+    viewGridBtn.classList.toggle("active", mode !== "list");
+    viewListBtn.classList.toggle("active", mode === "list");
+    viewGridBtn.setAttribute("aria-pressed", String(mode !== "list"));
+    viewListBtn.setAttribute("aria-pressed", String(mode === "list"));
+    try { localStorage.setItem("listenit_view", mode); } catch (e) { /* ignore */ }
+  }
+  viewGridBtn.addEventListener("click", () => setView("grid"));
+  viewListBtn.addEventListener("click", () => setView("list"));
+  setView((() => { try { return localStorage.getItem("listenit_view") || "grid"; } catch (e) { return "grid"; } })());
+
+  /* ---------------- Mobile tab bar ---------------- */
+  const tabDiscover = document.getElementById("tabDiscover");
+  const tabFavs = document.getElementById("tabFavs");
+  function syncTabs() {
+    const favs = activeCategory === "★ Favorites";
+    if (tabDiscover) tabDiscover.classList.toggle("active", !favs);
+    if (tabFavs) tabFavs.classList.toggle("active", favs);
+  }
+  if (tabDiscover) tabDiscover.addEventListener("click", () => {
+    if (currentApp && viewerVisible()) minimizeViewer();
+    activeCategory = "All"; searchTerm = ""; searchInputEl.value = "";
+    resetPaging(); renderChips(); renderRadar(); renderGrid(); syncTabs();
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  });
+  if (tabFavs) tabFavs.addEventListener("click", () => {
+    if (currentApp && viewerVisible()) minimizeViewer();
+    activeCategory = "★ Favorites"; searchTerm = ""; searchInputEl.value = "";
+    resetPaging(); renderChips(); renderRadar(); renderGrid(); syncTabs();
+    document.getElementById("directory").scrollIntoView({ behavior: "smooth", block: "start" });
+  });
+
+  /* ---------------- Player ---------------- */
   const viewer = document.getElementById("viewer");
+  const viewerStage = document.getElementById("viewerStage");
   const viewerFrame = document.getElementById("viewerFrame");
+  const bulletLayer = document.getElementById("bulletLayer");
   const viewerName = document.getElementById("viewerName");
-  const viewerFavicon = document.getElementById("viewerFavicon");
   const viewerLoading = document.getElementById("viewerLoading");
   const viewerSlow = document.getElementById("viewerSlow");
   const viewerSlowLink = document.getElementById("viewerSlowLink");
@@ -507,29 +524,27 @@
   const viewerDownRetry = document.getElementById("viewerDownRetry");
   const viewerOpenTab = document.getElementById("viewerOpenTab");
   const viewerFav = document.getElementById("viewerFav");
+  const mpFav = document.getElementById("mpFav");
   const viewerShare = document.getElementById("viewerShare");
   const viewerPip = document.getElementById("viewerPip");
   const viewerWakeLock = document.getElementById("viewerWakeLock");
-  const viewerBody = document.querySelector(".viewer-body");
+  const miniPlayer = document.getElementById("miniPlayer");
   let slowTimer = null;
-  let currentApp = null;
+  let currentApp = null;     // the station that's loaded (playing), whether the player is showing or minimised
+  let viewerLocked = false;  // whether the player overlay currently holds a body-scroll lock
   let pipWindow = null;
   const pipSupported = "documentPictureInPicture" in window;
 
+  function viewerVisible() { return !viewer.classList.contains("hidden") && !viewer.classList.contains("minimized"); }
+  function shareUrlFor(app) { return location.origin + "/?app=" + encodeURIComponent(app.id); }
+
   /* ---------------- Keep screen awake (Wake Lock) ----------------
    * The audio plays inside a cross-origin iframe — the embedded app's own
-   * page — which this page has zero DOM access to. That means we can't
-   * register the Media Session API on its behalf, so mobile browsers
-   * suspend it like any backgrounded iframe once the phone auto-locks;
-   * there's no API for a parent page to grant a cross-origin iframe
-   * "survive device lock" powers (for good reason — think what a random
-   * ad iframe could do with that).
-   *
-   * The real mitigation: hold a Wake Lock while the viewer's open so the
-   * phone never auto-locks from inactivity in the first place — the page
-   * simply never backgrounds. Tradeoff is real (screen stays lit, more
-   * battery), so it's an opt-in toggle, not a forced default — and
-   * whatever the visitor last chose sticks for next time.
+   * page — which this page has zero DOM access to, so we can't register the
+   * Media Session API on its behalf and mobile browsers suspend it once the
+   * phone auto-locks. The mitigation is to hold a Wake Lock while a station
+   * is playing so the phone never auto-locks from inactivity. It's an
+   * opt-in toggle (screen stays lit, more battery) and remembers the choice.
    */
   const wakeLockSupported = "wakeLock" in navigator;
   let wakeLockSentinel = null;
@@ -553,37 +568,33 @@
       wakeLockWanted = !wakeLockWanted;
       localStorage.setItem("listenit_wake_lock", wakeLockWanted ? "1" : "0");
       viewerWakeLock.classList.toggle("active", wakeLockWanted);
-      if (wakeLockWanted) { acquireWakeLock(); LI.trackEvent("wake_lock_on", {}); }
+      if (wakeLockWanted) { acquireWakeLock(); LI.trackEvent("wake_lock_on", {}); showToast("Screen will stay awake while you listen"); }
       else { releaseWakeLock(); LI.trackEvent("wake_lock_off", {}); }
     });
     // A wake lock is auto-released whenever the tab is hidden (spec
-    // behavior) — re-request it once the visitor comes back if they still
-    // want it, otherwise it'd silently stop working after any app-switch.
+    // behavior) — re-request it once the visitor comes back.
     document.addEventListener("visibilitychange", () => {
-      if (document.visibilityState === "visible" && !viewer.classList.contains("hidden")) acquireWakeLock();
+      if (document.visibilityState === "visible" && currentApp) acquireWakeLock();
     });
   }
 
   /* ---------------- Sleep / focus timer ----------------
-   * Pure client-side, no backend, works everywhere — unlike Wake Lock or
-   * PiP this needs no feature detection. Two modes, only one can run at a
-   * time: "sleep" closes the viewer when it elapses (which stops the
-   * embedded app the same way the back button does — we own our own
-   * iframe's src, no cross-origin issue there); "focus" is a Pomodoro
-   * cycle (25 min work / 5 min break, repeating) that just chimes and
-   * toasts at each transition without touching playback. Survives
-   * switching to a different app in the viewer (the underlying intent —
-   * "wind down" or "stay focused" — doesn't change just because the app
-   * did), but is cleared whenever the viewer actually closes, same as
-   * Wake Lock, since closing always stops playback anyway.
+   * Pure client-side. "sleep" stops playback when it elapses; "focus" is a
+   * Pomodoro cycle (25 min work / 5 min break, repeating) that just chimes
+   * and toasts at each transition without touching playback. Opened from the
+   * header Focus button or the Listening-utilities card in the player.
    */
-  const viewerTimer = document.getElementById("viewerTimer");
+  const focusBtn = document.getElementById("focusBtn");
   const timerPanel = document.getElementById("timerPanel");
   const timerPanelClose = document.getElementById("timerPanelClose");
   const timerIdle = document.getElementById("timerIdle");
   const timerActive = document.getElementById("timerActive");
   const timerActiveLabel = document.getElementById("timerActiveLabel");
   const timerActiveCountdown = document.getElementById("timerActiveCountdown");
+  const utilIdle = document.getElementById("utilIdle");
+  const utilActive = document.getElementById("utilActive");
+  const utilActiveLabel = document.getElementById("utilActiveLabel");
+  const utilActiveCountdown = document.getElementById("utilActiveCountdown");
   const FOCUS_MINUTES = 25;
   const BREAK_MINUTES = 5;
   let timerMode = null; // null | "sleep" | "focus-work" | "focus-break"
@@ -596,25 +607,27 @@
   }
 
   function renderTimerPanel() {
-    if (!timerMode) {
-      timerIdle.classList.remove("hidden");
-      timerActive.classList.add("hidden");
-      return;
-    }
-    timerIdle.classList.add("hidden");
-    timerActive.classList.remove("hidden");
-    timerActiveLabel.textContent =
-      timerMode === "sleep" ? "😴 Stopping playback in"
+    const active = !!timerMode;
+    timerIdle.classList.toggle("hidden", active);
+    timerActive.classList.toggle("hidden", !active);
+    utilIdle.classList.toggle("hidden", active);
+    utilActive.classList.toggle("hidden", !active);
+    if (!active) return;
+    const label = timerMode === "sleep" ? "😴 Stopping playback in"
       : timerMode === "focus-work" ? "🎯 Focus — break in"
       : "☕ Break — back to focus in";
-    timerActiveCountdown.textContent = formatCountdown(timerPhaseEndAt - Date.now());
+    const left = formatCountdown(timerPhaseEndAt - Date.now());
+    timerActiveLabel.textContent = label;
+    timerActiveCountdown.textContent = left;
+    utilActiveLabel.textContent = label;
+    utilActiveCountdown.textContent = left;
   }
 
   function stopTimer() {
     timerMode = null;
     clearInterval(timerTickInterval);
     timerTickInterval = null;
-    viewerTimer.classList.remove("active");
+    focusBtn.classList.remove("active");
     renderTimerPanel();
   }
 
@@ -623,7 +636,7 @@
       playTone([{ freq: 660, start: 0, dur: 0.2 }, { freq: 440, start: 0.16, dur: 0.3 }]);
       showToast("😴 Sleep timer ended — playback stopped");
       stopTimer();
-      closeViewer();
+      stopPlayback();
     } else if (timerMode === "focus-work") {
       playTone([{ freq: 784, start: 0, dur: 0.15 }, { freq: 988, start: 0.12, dur: 0.2 }]);
       showToast(`🎯 Focus session done — take a ${BREAK_MINUTES} min break`);
@@ -650,7 +663,7 @@
   function startSleepTimer(minutes) {
     timerMode = "sleep";
     timerPhaseEndAt = Date.now() + minutes * 60000;
-    viewerTimer.classList.add("active");
+    focusBtn.classList.add("active");
     startTimerTicking();
     renderTimerPanel();
     showToast(`😴 Playback will stop in ${minutes} min`);
@@ -659,7 +672,7 @@
   function startFocusTimer() {
     timerMode = "focus-work";
     timerPhaseEndAt = Date.now() + FOCUS_MINUTES * 60000;
-    viewerTimer.classList.add("active");
+    focusBtn.classList.add("active");
     startTimerTicking();
     renderTimerPanel();
     showToast(`🎯 Focus session started — ${FOCUS_MINUTES} min`);
@@ -667,26 +680,30 @@
   }
 
   function openTimerPanel() {
-    closeViewerChat(); // avoid two popovers stacked awkwardly
     renderTimerPanel();
     timerPanel.classList.add("open");
   }
   function closeTimerPanel() {
     timerPanel.classList.remove("open");
   }
-  viewerTimer.addEventListener("click", () => {
+  focusBtn.addEventListener("click", () => {
     if (timerPanel.classList.contains("open")) closeTimerPanel();
     else openTimerPanel();
   });
   timerPanelClose.addEventListener("click", closeTimerPanel);
+  document.addEventListener("click", (e) => {
+    if (!timerPanel.classList.contains("open")) return;
+    if (e.target.closest("#timerPanel, #focusBtn, #utilSleep")) return;
+    closeTimerPanel();
+  });
   document.querySelectorAll(".timer-preset-btn").forEach((btn) => {
     btn.addEventListener("click", () => startSleepTimer(Number(btn.dataset.sleep)));
   });
-  document.getElementById("timerStartFocus").addEventListener("click", startFocusTimer);
-  document.getElementById("timerCancel").addEventListener("click", () => {
-    stopTimer();
-    showToast("Timer cancelled");
-  });
+  document.getElementById("timerStartFocus").addEventListener("click", () => { startFocusTimer(); closeTimerPanel(); });
+  document.getElementById("timerCancel").addEventListener("click", () => { stopTimer(); showToast("Timer cancelled"); });
+  document.getElementById("utilSleep").addEventListener("click", openTimerPanel);
+  document.getElementById("utilFocus").addEventListener("click", startFocusTimer);
+  document.getElementById("utilCancel").addEventListener("click", () => { stopTimer(); showToast("Timer cancelled"); });
 
   function hideAllViewerPanels() {
     viewerLoading.classList.add("hidden");
@@ -698,11 +715,9 @@
 
   /* ---------------- Picture-in-Picture ----------------
    * Document Picture-in-Picture (Chrome/Edge 116+ only — the button stays
-   * hidden everywhere else via pipSupported) pops the live iframe out into
-   * a small always-on-top window so an app can keep playing while you
-   * browse the rest of the site. There's only one iframe element to go
-   * around, so opening any app while a PiP window is open closes it first
-   * (moves the iframe back) rather than trying to juggle two.
+   * hidden everywhere else) pops the live iframe out into a small
+   * always-on-top window. There's only one iframe element to go around, so
+   * opening any station while a PiP window is open closes it first.
    */
   function exitPip() {
     if (!pipWindow) return;
@@ -710,7 +725,7 @@
     pipWindow = null;
     viewerFrame.style.width = "";
     viewerFrame.style.height = "";
-    viewerBody.appendChild(viewerFrame);
+    viewerStage.insertBefore(viewerFrame, bulletLayer);
     viewerPip.classList.remove("active");
     if (!win.closed) win.close();
   }
@@ -731,18 +746,104 @@
         viewerPip.classList.add("active");
         win.addEventListener("pagehide", () => exitPip(), { once: true });
         LI.trackEvent("pip_open", { app_id: currentApp.id });
-        // The content now lives in the PiP window — the main overlay has
-        // nothing left to show, so close it without touching viewerFrame.
-        closeViewer(true, { keepPip: true });
+        // The picture now lives in the PiP window — tuck the player away
+        // and let the mini-player carry on.
+        minimizeViewer(true);
       } catch (e) {
         console.warn("[ListenIt] Picture-in-Picture failed", e);
       }
     });
   }
 
+  /* ---------------- Opening, minimising and stopping ---------------- */
+  function stationNo(app) { return String(appsList.findIndex((a) => a.id === app.id) + 1).padStart(2, "0"); }
+
+  function tickClock() {
+    const el = document.getElementById("viewerClock");
+    if (!el) return;
+    el.textContent = new Date().toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", hour12: true, timeZone: "Asia/Kolkata" }).toUpperCase() + " IST";
+  }
+  let clockTimer = null;
+
+  function syncFavButtons() {
+    const on = !!currentApp && isFavorite(currentApp.id);
+    viewerFav.classList.toggle("active", on);
+    mpFav.classList.toggle("active", on);
+  }
+
+  function renderSimilar(app) {
+    const wrap = document.getElementById("similarGrid");
+    wrap.innerHTML = "";
+    const pool = appsList.filter((a) => a.id !== app.id && a.category === app.category && isAppUp(a.id));
+    // Stable-ish shuffle seeded by the current station so it varies per station but not per render.
+    const seed = [...app.id].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
+    pool.sort((a, b) => (((seed ^ [...a.id].reduce((h, c) => (h * 17 + c.charCodeAt(0)) >>> 0, 3)) % 997) - ((seed ^ [...b.id].reduce((h, c) => (h * 17 + c.charCodeAt(0)) >>> 0, 3)) % 997)));
+    pool.slice(0, 3).forEach((a) => {
+      const el = document.createElement("article");
+      el.className = "similar-card";
+      el.innerHTML = `
+        <img src="${esc(safeUrl(a.thumbnail) || "thumbnails/placeholder.jpg")}" alt="" loading="lazy" />
+        <div class="similar-body">
+          <div class="similar-top"><h3>${esc(a.name)}</h3><span class="tag">${esc(a.category)}</span></div>
+          <p>${esc(a.tagline)}</p>
+          <div class="similar-foot"><span>${esc(a.domain)}</span><button type="button" class="btn btn-soft btn-sm">Switch stream</button></div>
+        </div>`;
+      el.querySelector("button").addEventListener("click", () => openViewer(a.id));
+      wrap.appendChild(el);
+    });
+    document.querySelector(".similar").classList.toggle("hidden", pool.length === 0);
+  }
+
+  function populatePlayer(app) {
+    viewerName.textContent = app.name;
+    document.title = app.name + " — ListenIt";
+    document.getElementById("viewerTagline").textContent = app.tagline || "";
+    document.getElementById("viewerDesc").textContent = app.tagline || "";
+    document.getElementById("viewerCategory").textContent = app.category || "";
+    document.getElementById("viewerDomain").textContent = app.domain || "";
+    document.getElementById("viewerMetaDomain").textContent = app.domain || "";
+    document.getElementById("deckDomain").textContent = app.domain || "";
+    document.getElementById("viewerStationTag").textContent = "LIVE • STATION #" + stationNo(app);
+    document.getElementById("viewerCreatorDomain").textContent = app.domain || "";
+    document.getElementById("viewerCreatorLink").href = safeUrl(app.url) || "#";
+    document.getElementById("conductorNote").textContent = `Welcome aboard ${app.name} — keep it chill, share your late-night thoughts.`;
+    viewerOpenTab.href = safeUrl(app.url) || "#";
+    syncFavButtons();
+    renderSimilar(app);
+    tickClock();
+    clearInterval(clockTimer);
+    clockTimer = setInterval(tickClock, 30000);
+
+    const thumb = document.getElementById("miniThumb");
+    thumb.src = safeUrl(app.thumbnail) || initialsAvatar(app.name, 80);
+    document.getElementById("miniName").textContent = app.name;
+    document.getElementById("miniSub").textContent = app.tagline || "";
+  }
+
+  function showViewer(fresh) {
+    viewer.classList.remove("hidden", "minimized");
+    miniPlayer.classList.add("hidden");
+    document.body.classList.add("player-open");
+    if (!viewerLocked) { lockBodyScroll(); viewerLocked = true; }
+    if (fresh) viewer.scrollTop = 0;
+    acquireWakeLock(); // no-op unless the visitor previously opted in
+  }
+
   function openViewer(id, pushState = true) {
     const app = getApp(id);
     if (!app) return;
+
+    // Same station already loaded (e.g. coming back from the mini-player) —
+    // just bring the player back, don't reload what's playing.
+    if (currentApp && currentApp.id === app.id && viewerFrame.getAttribute("src") && viewerFrame.getAttribute("src") !== "about:blank") {
+      exitPip();
+      showViewer(false);
+      if (pushState) history.pushState({ listenitApp: app.id }, "", "?app=" + app.id);
+      markNowPlaying();
+      emit("viewer:open", { app, resumed: true });
+      return;
+    }
+
     exitPip(); // only one iframe — opening any app reclaims it from PiP first
     currentApp = app;
 
@@ -750,15 +851,8 @@
     LI.recordPlay(app.id);
     loadReactions(app.id);
     loadRating(app.id);
-
-    viewerName.textContent = app.name;
-    viewerFavicon.src = initialsAvatar(app.name, 40);
-    viewerOpenTab.href = app.url;
-    viewerFav.classList.toggle("active", isFavorite(app.id));
-
-    viewer.classList.remove("hidden");
-    lockBodyScroll();
-    acquireWakeLock(); // no-op unless the visitor previously opted in
+    populatePlayer(app);
+    showViewer(true);
 
     if (pushState) {
       history.pushState({ listenitApp: app.id }, "", "?app=" + app.id);
@@ -767,32 +861,33 @@
     hideAllViewerPanels();
     viewerFrame.src = "about:blank";
     viewerFrame.classList.add("hidden");
-    // Nothing to pop out until an iframe actually starts loading below.
-    if (pipSupported) viewerPip.classList.add("hidden");
+    if (pipSupported) viewerPip.classList.add("hidden"); // nothing to pop out until an iframe actually loads
+    markNowPlaying();
+    emit("viewer:open", { app, resumed: false });
 
     // Known-down (per the last health check) — don't even try to load it,
     // just offer another pick straight away instead of a stuck spinner.
     if (!isAppUp(app.id)) {
       viewerDownName.textContent = app.name;
-      viewerDownLink.href = app.url;
+      viewerDownLink.href = safeUrl(app.url) || "#";
       viewerDown.classList.remove("hidden");
       return;
     }
 
     if (app.embeddable === false) {
       viewerBlocked.classList.remove("hidden");
-      viewerBlockedLink.href = app.url;
+      viewerBlockedLink.href = safeUrl(app.url) || "#";
       viewerBlockedName.textContent = app.name;
-      window.open(app.url, "_blank", "noopener");
+      window.open(safeUrl(app.url), "_blank", "noopener");
       return;
     }
 
     viewerFrame.classList.remove("hidden");
     viewerLoading.classList.remove("hidden");
-    viewerSlowLink.href = app.url;
+    viewerSlowLink.href = safeUrl(app.url) || "#";
     if (pipSupported) viewerPip.classList.remove("hidden");
 
-    viewerFrame.src = app.url;
+    viewerFrame.src = safeUrl(app.url) || "about:blank";
     clearTimeout(slowTimer);
     slowTimer = setTimeout(() => {
       if (!viewerLoading.classList.contains("hidden")) {
@@ -806,62 +901,123 @@
     clearTimeout(slowTimer);
   });
 
+  // Back / "keep playing": hide the player but leave the station running
+  // underneath, surfaced as the mini-player.
+  function minimizeViewer(pushState = true) {
+    if (!currentApp || !viewerVisible()) return;
+    viewer.classList.add("minimized");
+    document.body.classList.remove("player-open");
+    if (viewerLocked) { unlockBodyScroll(); viewerLocked = false; }
+    closeTimerPanel();
+    document.title = "ListenIt — one stop for India's weirdest ambient radios";
+    miniPlayer.classList.remove("hidden");
+    if (pushState && location.search.includes("app=")) {
+      history.pushState({}, "", location.pathname);
+    }
+    emit("viewer:minimize", { app: currentApp });
+  }
+
+  // Full stop: unload the station, drop the mini-player, silence the layers.
+  function stopPlayback(pushState = true) {
+    const hadApp = !!currentApp;
+    if (timerMode === "sleep") stopTimer(); // nothing left to stop
+    exitPip();
+    viewerFrame.src = "about:blank";
+    clearTimeout(slowTimer);
+    clearInterval(clockTimer);
+    hideAllViewerPanels();
+    viewer.classList.add("hidden");
+    viewer.classList.remove("minimized");
+    miniPlayer.classList.add("hidden");
+    document.body.classList.remove("player-open");
+    if (viewerLocked) { unlockBodyScroll(); viewerLocked = false; }
+    releaseWakeLock();
+    closeTimerPanel();
+    document.title = "ListenIt — one stop for India's weirdest ambient radios";
+    if (window.ListenItAudio) window.ListenItAudio.stopAll();
+    currentApp = null;
+    if (pushState && location.search.includes("app=")) history.pushState({}, "", location.pathname);
+    if (hadApp) { emit("viewer:stop", {}); markNowPlaying(); }
+  }
+
   function switchToAnother() {
     if (!currentApp) return;
     LI.trackEvent("try_another", { from_app_id: currentApp.id });
     openViewer(pickRandomApp(currentApp.id).id);
   }
+
+  // Next / previous in the order the directory is currently showing.
+  function stepStation(dir) {
+    if (!currentApp) return;
+    const list = filteredApps().filter((a) => isAppUp(a.id));
+    if (!list.length) return;
+    const i = list.findIndex((a) => a.id === currentApp.id);
+    const next = list[(i + dir + list.length) % list.length];
+    if (next && next.id !== currentApp.id) openViewer(next.id);
+  }
+
   viewerSlowRetry.addEventListener("click", switchToAnother);
   viewerDownRetry.addEventListener("click", switchToAnother);
   viewerOpenTab.addEventListener("click", () => {
     if (currentApp) LI.trackEvent("open_in_new_tab", { app_id: currentApp.id });
   });
+  document.getElementById("viewerBack").addEventListener("click", () => minimizeViewer());
+  document.getElementById("viewerMinimize").addEventListener("click", () => minimizeViewer());
+  document.getElementById("mpBack").addEventListener("click", () => minimizeViewer());
+  document.getElementById("viewerPrev").addEventListener("click", () => stepStation(-1));
+  document.getElementById("viewerNext").addEventListener("click", () => stepStation(1));
+  document.getElementById("miniOpen").addEventListener("click", () => { if (currentApp) openViewer(currentApp.id); });
+  document.getElementById("miniNext").addEventListener("click", switchToAnother);
+  document.getElementById("miniStop").addEventListener("click", () => { stopPlayback(); showToast("Stopped"); });
 
-  function closeViewer(pushState = true, opts = {}) {
-    viewer.classList.add("hidden");
-    unlockBodyScroll();
-    releaseWakeLock(); // nothing left in the main viewer to protect from auto-lock
-    stopTimer(); // closing always stops playback too, so any sleep/focus timer has nothing left to track
-    closeTimerPanel();
-    // When handing off to a PiP window, viewerFrame has just been moved
-    // there — leave its src alone so the popped-out app keeps playing.
-    if (!opts.keepPip) viewerFrame.src = "about:blank";
-    clearTimeout(slowTimer);
-    document.getElementById("viewerReactions").classList.add("hidden");
-    document.getElementById("viewerRating").classList.add("hidden");
-    currentApp = null;
-    closeViewerChat(); // safety net — cloud sky must return home even if chat was left open
-    if (pushState && location.search.includes("app=")) {
-      history.pushState({}, "", location.pathname);
-    }
-  }
-
-  document.getElementById("viewerBack").addEventListener("click", () => closeViewer());
-
-  viewerFav.addEventListener("click", () => {
-    if (!currentApp) return;
-    const nowFav = toggleFavorite(currentApp.id);
-    viewerFav.classList.toggle("active", nowFav);
-    showToast(nowFav ? "Added to favorites" : "Removed from favorites");
-    if (activeCategory === "★ Favorites") renderGrid();
-    LI.trackEvent("toggle_favorite", { app_id: currentApp.id, favorited: nowFav });
+  // Brand / "Discover" links shouldn't reload the page while something plays —
+  // they tuck the player away instead.
+  document.addEventListener("click", (e) => {
+    const a = e.target.closest('.site-header a[href="/"]');
+    if (!a || !currentApp || e.metaKey || e.ctrlKey || e.shiftKey) return;
+    e.preventDefault();
+    if (viewerVisible()) minimizeViewer();
+    window.scrollTo({ top: 0, behavior: "smooth" });
   });
 
-  viewerShare.addEventListener("click", async () => {
+  const fsSupported = !!(document.fullscreenEnabled || document.webkitFullscreenEnabled);
+  const fsBtn = document.getElementById("viewerFullscreen");
+  if (!fsSupported) fsBtn.classList.add("hidden");
+  fsBtn.addEventListener("click", () => {
+    const fsEl = document.fullscreenElement || document.webkitFullscreenElement;
+    if (fsEl) { (document.exitFullscreen || document.webkitExitFullscreen).call(document); return; }
+    (viewerStage.requestFullscreen || viewerStage.webkitRequestFullscreen).call(viewerStage);
+  });
+
+  function toggleCurrentFav() {
+    if (!currentApp) return;
+    const nowFav = toggleFavorite(currentApp.id);
+    syncFavButtons();
+    showToast(nowFav ? "Added to favorites" : "Removed from favorites");
+    if (activeCategory === "★ Favorites") renderGrid();
+    else markNowPlaying();
+    LI.trackEvent("toggle_favorite", { app_id: currentApp.id, favorited: nowFav });
+  }
+  viewerFav.addEventListener("click", toggleCurrentFav);
+  mpFav.addEventListener("click", toggleCurrentFav);
+
+  async function shareCurrent() {
     if (!currentApp) return;
     LI.trackEvent("share_app", { app_id: currentApp.id });
-    const shareData = { title: currentApp.name, text: currentApp.tagline, url: currentApp.url };
+    const shareData = { title: currentApp.name + " on ListenIt", text: currentApp.tagline, url: shareUrlFor(currentApp) };
     if (navigator.share) {
       try { await navigator.share(shareData); } catch (e) { /* user cancelled */ }
     } else {
       try {
-        await navigator.clipboard.writeText(currentApp.url);
+        await navigator.clipboard.writeText(shareData.url);
         showToast("Link copied to clipboard");
       } catch {
-        showToast(currentApp.url);
+        showToast(shareData.url);
       }
     }
-  });
+  }
+  viewerShare.addEventListener("click", shareCurrent);
+  document.getElementById("mpShare").addEventListener("click", shareCurrent);
 
   /* ---------------- Reactions ---------------- */
   const REACTIONS_KEY = "listenit-reactions"; // { [appId]: [key, ...] } — which reactions this browser has already sent
@@ -1051,9 +1207,14 @@
   function startLiveUserCount() {
     LI.subscribeLiveUsers((count) => {
       latestLiveUserCount = count || 0;
+      document.getElementById("heroTuned").textContent = count > 0 ? `${count} tuned in` : "Live now";
+      document.getElementById("viewerListeners").textContent = count > 0 ? `${count} tuned in` : "Live";
+      document.getElementById("chatterCount").textContent = count > 0 ? `${count} listening` : "Live chat";
+      document.getElementById("ticketLive").textContent = count > 0 ? `${count} tuned in` : "Live";
       if (!count || count < 1) { liveUsersEl.classList.add("hidden"); return; }
-      liveUsersCountEl.textContent = count === 1 ? "1 person listening right now" : `${count} people listening right now`;
+      liveUsersCountEl.textContent = count === 1 ? "1 listener tuned in now" : `${count} listeners tuned in now`;
       liveUsersEl.classList.remove("hidden");
+      emit("listeners", count);
     });
   }
 
@@ -1276,23 +1437,21 @@
     loadFeedbackList();
   });
 
-  /* ---------------- Message clouds ----------------
+  /* ---------------- Radio chatter (live chat) ----------------
    * Floating, self-expiring public messages (Realtime Database — see
-   * js/firebase-app.mjs and database.rules.json). The whole feature stays
-   * hidden until a real subscribeClouds callback actually fires; on the
-   * no-op stub (Firebase unconfigured, or the RTDB block failed to wire
-   * up) that never happens, so there's simply nothing to show.
+   * js/firebase-app.mjs and database.rules.json). The same stream feeds two
+   * views: the chatter list in the player's side panel, and the bullet
+   * comments that drift across the stage (js/bullets.js listens for the
+   * "chat:new" event below).
    *
-   * The band is a normal in-flow section, not an overlay — clouds can
-   * only ever cover their own bounded box, never the header, grid, or
-   * viewer, and every user string is written via textContent, never
-   * innerHTML, so a message can't inject markup.
+   * Every user string is written via textContent, never innerHTML, so a
+   * message can't inject markup.
    */
-  const cloudSkySection = document.getElementById("cloudSkySection");
-  const cloudSky = document.getElementById("cloudSky");
-  const cloudForm = document.getElementById("cloudForm");
-  const cloudNameInput = document.getElementById("cloudName");
-  const cloudTextInput = document.getElementById("cloudText");
+  const chatterFeed = document.getElementById("chatterFeed");
+  const chatterForm = document.getElementById("chatterForm");
+  const chatterText = document.getElementById("chatterText");
+  const chatterNameInput = document.getElementById("chatterName");
+  const chatterSoundBtn = document.getElementById("chatterSound");
   const cloudModal = document.getElementById("cloudModal");
   const cloudBackdrop = document.getElementById("cloudBackdrop");
   const cloudModalClose = document.getElementById("cloudModalClose");
@@ -1300,80 +1459,8 @@
   const cloudModalReplies = document.getElementById("cloudModalReplies");
   const cloudReplyForm = document.getElementById("cloudReplyForm");
   const cloudReplyText = document.getElementById("cloudReplyText");
-  const cloudSoundToggle = document.getElementById("cloudSoundToggle");
-  const cloudSkyToggle = document.getElementById("cloudSkyToggle");
-  const viewerChat = document.getElementById("viewerChat");
-  const chatHeaderBtn = document.getElementById("chatHeaderBtn"); // homepage entry point to the same drawer
-  const viewerChatPanel = document.getElementById("viewerChatPanel");
-  const viewerChatClose = document.getElementById("viewerChatClose");
-  const viewerChatSlot = document.getElementById("viewerChatSlot");
 
-  /* ---------------- Collapsible cloud sky ----------------
-   * On phones, title + search + chips + the cloud band left the actual
-   * app grid scrolled below the fold. The band now starts collapsed to
-   * just its header on narrow screens (full desktop behavior unchanged),
-   * expandable with one tap, and remembers whatever a visitor last chose.
-   * Always forced fully open while docked in the viewer drawer — being in
-   * the drawer at all already IS the "expand" gesture, and the chevron
-   * hides there too (see the docked CSS overrides).
-   */
-  let cloudSkyCollapsed = false;
-  let cloudSkyDefaultDecided = false;
-  function applyCloudSkyCollapsedState() {
-    const dockedInViewer = cloudSkySection.parentNode === viewerChatSlot;
-    const effectivelyCollapsed = cloudSkyCollapsed && !dockedInViewer;
-    cloudSkySection.classList.toggle("collapsed", effectivelyCollapsed);
-    cloudSkyToggle.setAttribute("aria-expanded", String(!effectivelyCollapsed));
-  }
-  cloudSkyToggle.addEventListener("click", () => {
-    cloudSkyCollapsed = !cloudSkyCollapsed;
-    localStorage.setItem("listenit_cloud_sky_collapsed", cloudSkyCollapsed ? "1" : "0");
-    applyCloudSkyCollapsedState();
-  });
-
-  /* ---------------- Live chat from inside the viewer ----------------
-   * The cloud sky lives on the homepage, but once someone's inside the
-   * full-screen viewer (playing an embedded app) it's covered up like
-   * everything else there. Rather than a second, parallel chat UI, the
-   * exact same #cloudSkySection node gets physically moved into a
-   * slide-in drawer docked to the viewer (and moved back on close) — same
-   * elements, same event listeners, nothing to keep in sync. Closed by
-   * default (translated off-screen, not just visually hidden) so it can
-   * never sit on top of the embedded app's own controls unless someone
-   * deliberately opens it — the reaction-strip-over-play-button bug from
-   * earlier in this project is exactly what this is built to avoid.
-   */
-  const cloudSkyHomeParent = cloudSkySection.parentNode;
-  const cloudSkyHomeNextSibling = cloudSkySection.nextSibling;
-  function openViewerChat() {
-    closeTimerPanel(); // avoid two popovers stacked awkwardly
-    viewerChatSlot.appendChild(cloudSkySection);
-    applyCloudSkyCollapsedState(); // always fully expanded once docked
-    viewerChatPanel.classList.add("open");
-    viewerChat.classList.add("active");
-    viewerChat.classList.remove("has-unread");
-    chatHeaderBtn.classList.add("active");
-    chatHeaderBtn.classList.remove("has-unread");
-    LI.trackEvent("open_viewer_chat", {});
-  }
-  function closeViewerChat() {
-    if (cloudSkySection.parentNode !== viewerChatSlot) return; // already home, nothing to do
-    viewerChatPanel.classList.remove("open");
-    viewerChat.classList.remove("active");
-    chatHeaderBtn.classList.remove("active");
-    if (cloudSkyHomeNextSibling) cloudSkyHomeParent.insertBefore(cloudSkySection, cloudSkyHomeNextSibling);
-    else cloudSkyHomeParent.appendChild(cloudSkySection);
-    applyCloudSkyCollapsedState(); // restore whatever the homepage preference was
-  }
-  function toggleChatDrawer() {
-    if (cloudSkySection.parentNode === viewerChatSlot) closeViewerChat();
-    else openViewerChat();
-  }
-  viewerChat.addEventListener("click", toggleChatDrawer);
-  chatHeaderBtn.addEventListener("click", toggleChatDrawer);
-  viewerChatClose.addEventListener("click", closeViewerChat);
-
-  const CLOUD_MAX_RENDERED = 24;
+  const CHAT_MAX_RENDERED = 30;
   const CLOUD_POST_COOLDOWN_MS = 15000;
   const CLOUD_REPLY_COOLDOWN_MS = 8000;
   let clouds = {};
@@ -1381,17 +1468,16 @@
   let activeCloudId = null;
   let cloudSkyFirstLoad = true;
   let lastLocalCloudActionAt = 0;
+  let chatConnected = false;
 
-  cloudNameInput.value = localStorage.getItem("listenit_cloud_name") || "";
+  chatterNameInput.value = localStorage.getItem("listenit_cloud_name") || "";
+  chatterNameInput.addEventListener("change", () => myCloudName());
 
   /* ---------------- Notification chime ----------------
    * A tiny synthesized bell (Web Audio, no audio file) plays when a new
-   * cloud or reply arrives — not on the initial snapshot (that would fire
-   * once per pre-existing cloud on every page load) and not for your own
-   * just-sent message (see lastLocalCloudActionAt below). Browsers block
-   * audio before any user gesture, so the context is created/resumed
-   * lazily on first interaction and again right before each chime; if it's
-   * still suspended (no interaction yet) the chime just silently no-ops.
+   * message arrives — not on the initial snapshot and not for your own
+   * just-sent message. Browsers block audio before any user gesture, so the
+   * context is created/resumed lazily on first interaction.
    */
   let cloudSoundEnabled = localStorage.getItem("listenit_cloud_sound") !== "off";
   let audioCtx = null;
@@ -1402,9 +1488,6 @@
     if (audioCtx.state === "suspended") audioCtx.resume().catch(() => {});
     return audioCtx;
   }
-  // Try to unlock/resume on any early interaction — resume() on an
-  // already-running context is a harmless no-op, so it's cheap to keep
-  // trying on every gesture rather than betting everything on exactly one.
   ["click", "touchend", "keydown"].forEach((evt) => document.addEventListener(evt, ensureAudioCtx));
 
   function playTone(notes) {
@@ -1433,14 +1516,15 @@
   function setCloudSoundEnabled(on) {
     cloudSoundEnabled = on;
     localStorage.setItem("listenit_cloud_sound", on ? "on" : "off");
-    cloudSoundToggle.textContent = on ? "🔔" : "🔕";
-    cloudSoundToggle.setAttribute("aria-label", on ? "Mute cloud sounds" : "Unmute cloud sounds");
+    chatterSoundBtn.textContent = on ? "🔔" : "🔕";
+    chatterSoundBtn.setAttribute("aria-label", on ? "Mute chat sounds" : "Unmute chat sounds");
+    chatterSoundBtn.title = on ? "Mute chat sounds" : "Unmute chat sounds";
   }
   setCloudSoundEnabled(cloudSoundEnabled);
-  cloudSoundToggle.addEventListener("click", () => setCloudSoundEnabled(!cloudSoundEnabled));
+  chatterSoundBtn.addEventListener("click", () => setCloudSoundEnabled(!cloudSoundEnabled));
 
   function myCloudName() {
-    const name = cloudNameInput.value.trim().slice(0, 24) || "Anon";
+    const name = chatterNameInput.value.trim().slice(0, 24) || "Anon";
     localStorage.setItem("listenit_cloud_name", name);
     return name;
   }
@@ -1450,61 +1534,102 @@
     return Math.max(0, ms - (Date.now() - last));
   }
 
-  function cloudScaleFor(replyCount) {
-    return Math.min(1 + (replyCount || 0) * 0.05, 1.8);
-  }
-
-  // Small stable per-cloud stagger so bobbing bubbles don't move in lockstep.
-  function cloudDelayFor(id) {
+  // Playful, stable per-name flavour: a "seat" and avatar colour derived from
+  // the name, and a Night Owl badge for anyone posting between 10pm and 5am.
+  function hashStr(s) {
     let h = 0;
-    for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) % 1000;
-    return (h / 1000) * -4.5 + "s";
+    for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0;
+    return h;
+  }
+  function seatFor(name) {
+    const h = hashStr(name || "Anon");
+    return String((h % 40) + 1).padStart(2, "0") + "ABCD"[(h >>> 3) % 4];
+  }
+  const AVATAR_TINTS = [["#ede0ff", "#630ed4"], ["#ffd9e4", "#b4136d"], ["#ffe0cd", "#7d3d00"], ["#d6f5e8", "#0b7a55"], ["#e1e8fd", "#2a3f8f"]];
+  function initialsOf(name) {
+    const parts = String(name || "Anon").trim().split(/\s+/);
+    return ((parts[0] || "?")[0] + (parts[1] ? parts[1][0] : (parts[0][1] || ""))).toUpperCase();
+  }
+  function clockOf(ms) {
+    return new Date(ms || Date.now()).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit", hour12: true }).toUpperCase();
+  }
+  function isNightOwl(ms) {
+    const h = new Date(ms || Date.now()).getHours();
+    return h >= 22 || h < 5;
   }
 
-  function renderCloudSky() {
+  function activeClouds() {
     const now = Date.now();
-    const active = Object.values(clouds)
-      .filter((c) => c.expiresAt > now)
-      .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0))
-      .slice(0, CLOUD_MAX_RENDERED);
+    return Object.values(clouds).filter((c) => c.expiresAt > now);
+  }
 
-    cloudSky.innerHTML = "";
+  function renderChatter() {
+    const active = activeClouds()
+      .sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0))
+      .slice(-CHAT_MAX_RENDERED);
+
+    const nearBottom = chatterFeed.scrollHeight - chatterFeed.scrollTop - chatterFeed.clientHeight < 60;
+    chatterFeed.innerHTML = "";
     if (!active.length) {
       const empty = document.createElement("p");
-      empty.className = "cloud-sky-empty";
-      empty.textContent = "No messages floating right now — say something below.";
-      cloudSky.appendChild(empty);
+      empty.className = "chatter-empty";
+      empty.textContent = chatConnected ? "Quiet in the cabin — float the first bullet below." : "Connecting to the cabin…";
+      chatterFeed.appendChild(empty);
       return;
     }
 
     active.forEach((c) => {
+      const tint = AVATAR_TINTS[hashStr(c.name || "Anon") % AVATAR_TINTS.length];
       const el = document.createElement("button");
       el.type = "button";
-      el.className = "cloud";
-      if (c.expiresAt - now < 20000) el.classList.add("fading");
-      el.style.setProperty("--cloud-scale", cloudScaleFor(c.replyCount));
-      el.style.setProperty("--cloud-delay", cloudDelayFor(c.id));
+      el.className = "chat-msg";
+      if (c.expiresAt - Date.now() < 20000) el.classList.add("fading");
 
-      const nameSpan = document.createElement("span");
-      nameSpan.className = "cloud-name";
-      nameSpan.textContent = (c.name || "Anon") + ":";
-      el.appendChild(nameSpan);
+      const av = document.createElement("span");
+      av.className = "chat-avatar";
+      av.textContent = initialsOf(c.name);
+      av.style.background = tint[0];
+      av.style.color = tint[1];
 
-      const textSpan = document.createElement("span");
-      textSpan.className = "cloud-text";
-      textSpan.textContent = c.text || "";
-      el.appendChild(textSpan);
+      const body = document.createElement("span");
+      body.className = "chat-body";
+
+      const head = document.createElement("span");
+      head.className = "chat-head";
+      const nm = document.createElement("strong");
+      nm.textContent = c.name || "Anon";
+      const seat = document.createElement("span");
+      seat.className = "chat-badge";
+      seat.textContent = "Seat " + seatFor(c.name);
+      head.append(nm, seat);
+      if (isNightOwl(c.createdAt)) {
+        const owl = document.createElement("span");
+        owl.className = "chat-badge chat-badge-owl";
+        owl.textContent = "Night Owl";
+        head.appendChild(owl);
+      }
+      const time = document.createElement("time");
+      time.className = "chat-time";
+      time.textContent = clockOf(c.createdAt);
+      head.appendChild(time);
+
+      const text = document.createElement("span");
+      text.className = "chat-text";
+      text.textContent = c.text || "";
+      body.append(head, text);
 
       if (c.replyCount > 0) {
-        const repliesSpan = document.createElement("span");
-        repliesSpan.className = "cloud-replies";
-        repliesSpan.textContent = `· ${c.replyCount} ${c.replyCount === 1 ? "reply" : "replies"}`;
-        el.appendChild(repliesSpan);
+        const replies = document.createElement("span");
+        replies.className = "chat-replies";
+        replies.textContent = `${c.replyCount} ${c.replyCount === 1 ? "reply" : "replies"}`;
+        body.appendChild(replies);
       }
 
+      el.append(av, body);
       el.addEventListener("click", () => openCloudModal(c.id));
-      cloudSky.appendChild(el);
+      chatterFeed.appendChild(el);
     });
+    if (nearBottom) chatterFeed.scrollTop = chatterFeed.scrollHeight;
   }
 
   function renderCloudReplies(c) {
@@ -1540,6 +1665,7 @@
   }
 
   function closeCloudModal() {
+    if (cloudModal.classList.contains("hidden")) return;
     cloudModal.classList.add("hidden");
     unlockBodyScroll();
     activeCloudId = null;
@@ -1547,18 +1673,51 @@
   cloudModalClose.addEventListener("click", closeCloudModal);
   cloudBackdrop.addEventListener("click", closeCloudModal);
 
-  cloudForm.addEventListener("submit", async (e) => {
-    e.preventDefault();
-    const text = cloudTextInput.value.trim();
-    if (!text) return;
+  // One path for everything that posts to the chat: the composer, the
+  // ambient-reaction buttons, and the "Float message" shortcut.
+  async function postChat(text, opts = {}) {
+    text = String(text || "").trim();
+    if (!text) return false;
     const left = cloudCooldownLeft("listenit_last_cloud_post", CLOUD_POST_COOLDOWN_MS);
-    if (left > 0) { showToast(`Give it ${Math.ceil(left / 1000)}s before floating another one`); return; }
+    if (left > 0) {
+      if (!opts.quiet) showToast(`Give it ${Math.ceil(left / 1000)}s before floating another one`);
+      return false;
+    }
     localStorage.setItem("listenit_last_cloud_post", String(Date.now()));
-    cloudTextInput.value = "";
     lastLocalCloudActionAt = Date.now();
     const id = await LI.postCloud(myCloudName(), text);
-    if (!id) showToast("Couldn't send that — try again in a bit");
-    else LI.trackEvent("post_cloud", {});
+    if (!id) {
+      if (!opts.quiet) showToast("Couldn't send that — try again in a bit");
+      return false;
+    }
+    LI.trackEvent("post_cloud", {});
+    return true;
+  }
+
+  chatterForm.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const text = chatterText.value.trim();
+    if (!text) return;
+    chatterText.value = "";
+    const ok = await postChat(text);
+    if (!ok) chatterText.value = text; // keep what they typed if it didn't go through
+  });
+  document.getElementById("floatBtn").addEventListener("click", () => {
+    document.getElementById("chatterCard").scrollIntoView({ behavior: "smooth", block: "nearest" });
+    chatterText.focus({ preventScroll: true });
+  });
+
+  // Ambient reactions: always play locally; also drop a line into the chat
+  // (skipped quietly if you're inside the post cooldown).
+  const SFX_LINES = { honk: "🎺 Honk honk!", chai: "☕ Chai break?", rain: "🌧️ Add some rain…", vibe: "🎧 Immaculate vibes" };
+  document.querySelectorAll(".sfx-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const type = btn.dataset.sfx;
+      if (window.ListenItAudio) window.ListenItAudio.sfx(type);
+      emit("sfx:local", type);
+      postChat(SFX_LINES[type], { quiet: true });
+      LI.trackEvent("chat_sfx", { type });
+    });
   });
 
   cloudReplyForm.addEventListener("submit", async (e) => {
@@ -1576,134 +1735,83 @@
     else LI.trackEvent("reply_cloud", {});
   });
 
-  /* ---------------- Chat nudge ----------------
-   * A one-time, purely client-side onboarding hint — text composed
-   * locally, never written to Firebase, doesn't count as a real cloud,
-   * nothing about it is visible to anyone else. Only triggered once, from
-   * the very first subscribeClouds snapshot (see startCloudSky below),
-   * and only when that snapshot is genuinely empty — real activity always
-   * wins over a canned tip, and it's re-checked again right before each
-   * message actually shows in case someone else posted in the meantime.
-   */
-  const chatNudge = document.getElementById("chatNudge");
-  const chatNudgeText = document.getElementById("chatNudgeText");
-  const chatNudgeClose = document.getElementById("chatNudgeClose");
-  const NUDGE_SHOW_DELAY_MS = 2500;
-  const NUDGE_VISIBLE_MS = 6000;
-  const NUDGE_GAP_MS = 3000;
-  let nudgeEngaged = false; // true once the visitor clicks through — skip the follow-up tip, they already found it
-
-  function playNudgeChime() {
-    if (cloudSoundEnabled) playTone([{ freq: 740, start: 0, dur: 0.16 }, { freq: 988, start: 0.1, dur: 0.22 }]);
-  }
-
-  // "Quiet" means no cloud anyone would actually see right now — RTDB has
-  // no TTL of its own (see the message-clouds notes elsewhere in this
-  // file), so raw snapshots routinely contain long-expired rows nobody's
-  // pruned yet. Must filter by expiresAt, same as renderCloudSky does,
-  // or a database full of stale rows looks "busy" and the nudge never
-  // fires for a genuinely empty-looking chat.
-  function hasActiveClouds(list) {
-    const now = Date.now();
-    return list.some((c) => c.expiresAt > now);
-  }
-  function chatIsStillQuiet() {
-    return !hasActiveClouds(Object.values(clouds)) && viewer.classList.contains("hidden");
-  }
-
-  function showChatNudge(text, onDismissShowNext) {
-    chatNudgeText.textContent = text;
-    chatNudge.classList.remove("hidden"); // only needed once — mirrors cloudSkySection's own reveal-once pattern
-    chatNudge.classList.add("show");
-    playNudgeChime();
-    const hideTimer = setTimeout(hide, NUDGE_VISIBLE_MS);
-    function hide() {
-      clearTimeout(hideTimer);
-      chatNudge.classList.remove("show");
-      chatNudge.onclick = null;
-      if (onDismissShowNext && !nudgeEngaged) setTimeout(onDismissShowNext, NUDGE_GAP_MS);
-    }
-    chatNudgeClose.onclick = (e) => { e.stopPropagation(); hide(); };
-    chatNudge.onclick = () => {
-      nudgeEngaged = true;
-      hide();
-      if (cloudSkySection.parentNode !== viewerChatSlot) openViewerChat();
-      cloudTextInput.focus();
-    };
-  }
-
-  function maybeStartChatNudgeSequence(wasEmptyOnFirstLoad) {
-    if (!wasEmptyOnFirstLoad) return;
-    setTimeout(() => {
-      if (!chatIsStillQuiet()) return;
-      const n = latestLiveUserCount;
-      const text = n > 1
-        ? `🎧 ${n} people are listening right now — tap 💬 to say hi!`
-        : "🎧 Be the first to say something — tap the 💬 icon to start a chat!";
-      showChatNudge(text, () => {
-        if (!chatIsStillQuiet()) return;
-        showChatNudge("💬 The more replies a message gets, the longer — and bigger — it floats!");
-      });
-    }, NUDGE_SHOW_DELAY_MS);
-  }
-
-  function startCloudSky() {
+  function startChat() {
     LI.subscribeClouds((list) => {
-      cloudSkySection.classList.remove("hidden");
-      viewerChat.classList.remove("hidden");
-      chatHeaderBtn.classList.remove("hidden");
-      if (!cloudSkyDefaultDecided) {
-        cloudSkyDefaultDecided = true;
-        const stored = localStorage.getItem("listenit_cloud_sky_collapsed");
-        cloudSkyCollapsed = stored !== null ? stored === "1" : window.matchMedia("(max-width: 640px)").matches;
-        applyCloudSkyCollapsedState();
-        maybeStartChatNudgeSequence(!hasActiveClouds(list));
-      }
-
+      chatConnected = true;
       // Diff against the previous snapshot to decide whether to chime —
-      // skip on the very first snapshot (that's every pre-existing cloud
-      // at once, not "new" arrivals) and skip right after our own
-      // post/reply (we already got instant UI feedback for that one).
+      // skip on the very first snapshot (that's every pre-existing message
+      // at once, not "new" arrivals) and skip right after our own post.
       const isFirstLoad = cloudSkyFirstLoad;
       cloudSkyFirstLoad = false;
       const echoingOwnAction = Date.now() - lastLocalCloudActionAt < 4000;
-      let heardNewCloud = false;
       let heardNewReply = false;
-      if (!isFirstLoad && !echoingOwnAction) {
+      const fresh = [];
+      if (!isFirstLoad) {
         list.forEach((c) => {
           const prev = clouds[c.id];
-          if (!prev) heardNewCloud = true;
+          if (!prev) fresh.push(c);
           else if ((c.replyCount || 0) > (prev.replyCount || 0)) heardNewReply = true;
         });
       }
 
       clouds = {};
       list.forEach((c) => { clouds[c.id] = c; });
-      renderCloudSky();
+      renderChatter();
       if (activeCloudId && clouds[activeCloudId]) renderCloudReplies(clouds[activeCloudId]);
       else if (activeCloudId && !clouds[activeCloudId]) closeCloudModal(); // vanished (expired/pruned) while open
-      if (!cloudRenderTimer) cloudRenderTimer = setInterval(renderCloudSky, 5000);
+      if (!cloudRenderTimer) cloudRenderTimer = setInterval(renderChatter, 5000);
 
-      if (heardNewCloud) playCloudChime();
-      else if (heardNewReply) playReplyChime();
-
-      // Badge the in-viewer chat button when there's something new and the
-      // visitor can't already see it (viewer open, drawer not the one
-      // currently showing the cloud sky).
-      if ((heardNewCloud || heardNewReply) && cloudSkySection.parentNode !== viewerChatSlot) {
-        chatHeaderBtn.classList.add("has-unread");
-        if (!viewer.classList.contains("hidden")) viewerChat.classList.add("has-unread");
-      }
+      fresh.forEach((c) => emit("chat:new", c));
+      if (fresh.length && !echoingOwnAction) playCloudChime();
+      else if (heardNewReply && !echoingOwnAction) playReplyChime();
     });
+    // If the realtime connection never answers, say so rather than spin forever.
+    setTimeout(() => {
+      if (!chatConnected) {
+        chatterFeed.innerHTML = "";
+        const p = document.createElement("p");
+        p.className = "chatter-empty";
+        p.textContent = "Chat is offline right now.";
+        chatterFeed.appendChild(p);
+      }
+    }, 8000);
   }
 
+  function recentChat(n) {
+    return activeClouds().sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0)).slice(-n);
+  }
+
+  // Surface for the other player modules (bullets.js, ticket.js).
+  window.ListenItCore = {
+    on, emit, esc, safeUrl,
+    LI,
+    showToast,
+    getApp,
+    getCurrentApp: () => currentApp,
+    getApps: () => appsList,
+    isViewerVisible: viewerVisible,
+    openViewer,
+    stationNo,
+    shareUrlFor,
+    myName: myCloudName,
+    postChat,
+    recentChat,
+    getListeners: () => latestLiveUserCount,
+    lockBodyScroll,
+    unlockBodyScroll,
+    playTone
+  };
+
   window.addEventListener("listenit-firebase-ready", (e) => {
-    if (!e.detail || !e.detail.ok) return;
+    if (!e.detail || !e.detail.ok) {
+      if (!chatConnected) renderChatter();
+      return;
+    }
     loadFirebaseApps();
     loadTrending();
     loadRatings();
     startLiveUserCount();
-    startCloudSky();
+    startChat();
   });
 
   window.addEventListener("popstate", () => {
@@ -1711,64 +1819,21 @@
     const appId = params.get("app");
     if (appId && getApp(appId)) {
       openViewer(appId, false);
-    } else {
-      closeViewer(false);
+    } else if (currentApp && viewerVisible()) {
+      minimizeViewer(false);
     }
   });
 
   document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape") {
-      // Closes just the drawer first, not the whole viewer underneath it —
-      // pressing Escape once shouldn't also kill whatever's playing.
-      if (cloudSkySection.parentNode === viewerChatSlot) { closeViewerChat(); return; }
-      if (!viewer.classList.contains("hidden")) closeViewer();
-      if (!submitModal.classList.contains("hidden")) closeSubmitModal();
-      if (!cloudModal.classList.contains("hidden")) closeCloudModal();
-      if (!feedbackModal.classList.contains("hidden")) closeFeedbackModal();
-    }
-  });
-
-  /* ---------------- Submit modal ---------------- */
-  const submitModal = document.getElementById("submitModal");
-  function openSubmitModal() {
-    submitModal.classList.remove("hidden");
-    lockBodyScroll();
-    document.getElementById("fName").focus();
-    LI.trackEvent("submit_form_open");
-  }
-  function closeSubmitModal() {
-    submitModal.classList.add("hidden");
-    unlockBodyScroll();
-  }
-  document.getElementById("submitBtn").addEventListener("click", openSubmitModal);
-  document.getElementById("footerSubmitBtn").addEventListener("click", openSubmitModal);
-  document.getElementById("emptySubmitBtn").addEventListener("click", openSubmitModal);
-  document.getElementById("submitClose").addEventListener("click", closeSubmitModal);
-  document.getElementById("submitBackdrop").addEventListener("click", closeSubmitModal);
-
-  document.getElementById("submitForm").addEventListener("submit", (e) => {
-    e.preventDefault();
-    const name = document.getElementById("fName").value.trim();
-    const url = document.getElementById("fUrl").value.trim();
-    const desc = document.getElementById("fDesc").value.trim();
-    const author = document.getElementById("fAuthor").value.trim();
-
-    let lines = [
-      "Hey! I'd like to add my app to ListenIt 🎧",
-      "",
-      "App name: " + name,
-      "URL: " + url,
-      "Description: " + desc,
-    ];
-    if (author) lines.push("From: " + author);
-
-    const message = encodeURIComponent(lines.join("\n"));
-    const waUrl = `https://wa.me/${WHATSAPP_NUMBER}?text=${message}`;
-    LI.trackEvent("submit_app_whatsapp", { app_name: name, app_url: url });
-    window.open(waUrl, "_blank", "noopener");
-    closeSubmitModal();
-    e.target.reset();
-    showToast("Opening WhatsApp…");
+    if (e.key !== "Escape") return;
+    // Innermost thing first — one Escape shouldn't also tear down what's
+    // underneath it. (The ticket modal and bullet-style panel handle their
+    // own Escape and stop it here by marking the event.)
+    if (e.defaultPrevented) return;
+    if (!cloudModal.classList.contains("hidden")) { closeCloudModal(); return; }
+    if (!feedbackModal.classList.contains("hidden")) { closeFeedbackModal(); return; }
+    if (timerPanel.classList.contains("open")) { closeTimerPanel(); return; }
+    if (viewerVisible()) minimizeViewer();
   });
 
   /* ---------------- Install prompt ---------------- */
@@ -1843,12 +1908,22 @@
 
   /* ---------------- Init ---------------- */
   renderChips();
+  renderRadar();
   renderGrid();
   loadStatus();
+  syncTabs();
 
   const initialParams = new URLSearchParams(location.search);
   const initialApp = initialParams.get("app");
   if (initialApp && getApp(initialApp)) {
     openViewer(initialApp, false);
+  }
+  // Arriving from another page's header buttons.
+  if (initialParams.get("feedback") === "1") openFeedbackModal();
+  if (initialParams.get("focus") === "1") openTimerPanel();
+  if (initialParams.has("feedback") || initialParams.has("focus")) {
+    initialParams.delete("feedback"); initialParams.delete("focus");
+    const qs = initialParams.toString();
+    history.replaceState({}, "", location.pathname + (qs ? "?" + qs : ""));
   }
 })();
