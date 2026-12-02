@@ -1,761 +1,761 @@
 {
-  "generatedAt": "2026-12-01T21:41:54.869Z",
+  "generatedAt": "2026-12-02T17:07:55.294Z",
   "apps": {
     "corporatesucks": {
       "up": true,
       "statusCode": 200,
       "error": null,
       "failures": 0,
-      "checkedAt": "2026-12-01T21:41:18.830Z"
+      "checkedAt": "2026-12-02T17:07:19.266Z"
     },
     "nostalgia-cassette": {
       "up": true,
       "statusCode": 200,
       "error": null,
       "failures": 0,
-      "checkedAt": "2026-12-01T21:41:18.888Z"
+      "checkedAt": "2026-12-02T17:07:19.319Z"
     },
     "royal-fitness": {
       "up": true,
       "statusCode": 200,
       "error": null,
       "failures": 0,
-      "checkedAt": "2026-12-01T21:41:18.889Z"
+      "checkedAt": "2026-12-02T17:07:19.320Z"
     },
     "bakwas-band-kar": {
       "up": true,
       "statusCode": 200,
       "error": null,
       "failures": 0,
-      "checkedAt": "2026-12-01T21:41:18.891Z"
+      "checkedAt": "2026-12-02T17:07:19.321Z"
     },
     "rs-world-90s": {
       "up": true,
       "statusCode": 200,
       "error": null,
       "failures": 0,
-      "checkedAt": "2026-12-01T21:41:18.892Z"
+      "checkedAt": "2026-12-02T17:07:19.322Z"
     },
     "theka": {
       "up": true,
       "statusCode": 200,
       "error": null,
       "failures": 0,
-      "checkedAt": "2026-12-01T21:41:18.893Z"
+      "checkedAt": "2026-12-02T17:07:19.323Z"
     },
     "oldmonk": {
       "up": true,
       "statusCode": 200,
       "error": null,
       "failures": 0,
-      "checkedAt": "2026-12-01T21:41:18.894Z"
+      "checkedAt": "2026-12-02T17:07:19.324Z"
     },
     "loha-lakkad": {
       "up": true,
       "statusCode": 200,
       "error": null,
       "failures": 0,
-      "checkedAt": "2026-12-01T21:41:18.895Z"
+      "checkedAt": "2026-12-02T17:07:19.324Z"
     },
     "dard-e-ishq": {
       "up": true,
       "statusCode": 200,
       "error": null,
       "failures": 0,
-      "checkedAt": "2026-12-01T21:41:19.009Z"
+      "checkedAt": "2026-12-02T17:07:19.442Z"
     },
     "sangeet-2am": {
       "up": true,
       "statusCode": 200,
       "error": null,
       "failures": 0,
-      "checkedAt": "2026-12-01T21:41:19.029Z"
+      "checkedAt": "2026-12-02T17:07:19.470Z"
     },
     "aakhri-jaam": {
       "up": true,
       "statusCode": 200,
       "error": null,
       "failures": 0,
-      "checkedAt": "2026-12-01T21:41:19.070Z"
+      "checkedAt": "2026-12-02T17:07:19.587Z"
     },
     "dhun": {
       "up": false,
       "statusCode": null,
       "error": "UND_ERR_CONNECT_TIMEOUT",
-      "failures": 46,
-      "checkedAt": "2026-12-01T21:41:19.134Z"
+      "failures": 47,
+      "checkedAt": "2026-12-02T17:07:19.614Z"
     },
     "scenote": {
       "up": true,
       "statusCode": 200,
       "error": null,
       "failures": 0,
-      "checkedAt": "2026-12-01T21:41:19.157Z"
+      "checkedAt": "2026-12-02T17:07:19.694Z"
     },
     "school-ke-baad": {
       "up": true,
       "statusCode": 200,
       "error": null,
       "failures": 0,
-      "checkedAt": "2026-12-01T21:41:19.160Z"
+      "checkedAt": "2026-12-02T17:07:19.696Z"
     },
     "mastii-ki-pathshala": {
       "up": true,
       "statusCode": 200,
       "error": null,
       "failures": 0,
-      "checkedAt": "2026-12-01T21:41:19.351Z"
+      "checkedAt": "2026-12-02T17:07:19.743Z"
     },
     "mehfil-late-night": {
       "up": true,
       "statusCode": 200,
       "error": null,
       "failures": 0,
-      "checkedAt": "2026-12-01T21:41:19.428Z"
+      "checkedAt": "2026-12-02T17:07:19.834Z"
     },
     "desi-gym": {
       "up": true,
       "statusCode": 200,
       "error": null,
       "failures": 0,
-      "checkedAt": "2026-12-01T21:41:19.468Z"
+      "checkedAt": "2026-12-02T17:07:19.979Z"
     },
     "wo-garmi-ki-chuttiyan": {
       "up": true,
       "statusCode": 200,
       "error": null,
       "failures": 0,
-      "checkedAt": "2026-12-01T21:41:19.502Z"
+      "checkedAt": "2026-12-02T17:07:20.081Z"
     },
     "nani-ka-ghar": {
       "up": true,
       "statusCode": 200,
       "error": null,
       "failures": 0,
-      "checkedAt": "2026-12-01T21:41:19.613Z"
+      "checkedAt": "2026-12-02T17:07:20.087Z"
     },
     "sukoon": {
       "up": true,
       "statusCode": 200,
       "error": null,
       "failures": 0,
-      "checkedAt": "2026-12-01T21:41:19.660Z"
+      "checkedAt": "2026-12-02T17:07:20.115Z"
     },
     "deluxesalon": {
       "up": true,
       "statusCode": 200,
       "error": null,
       "failures": 0,
-      "checkedAt": "2026-12-01T21:41:19.677Z"
+      "checkedAt": "2026-12-02T17:07:20.206Z"
     },
     "chai-tapri": {
       "up": true,
       "statusCode": 200,
       "error": null,
       "failures": 0,
-      "checkedAt": "2026-12-01T21:41:19.692Z"
+      "checkedAt": "2026-12-02T17:07:20.219Z"
     },
     "pan-wala": {
       "up": true,
       "statusCode": 200,
       "error": null,
       "failures": 0,
-      "checkedAt": "2026-12-01T21:41:19.705Z"
+      "checkedAt": "2026-12-02T17:07:20.282Z"
     },
     "thenisai-saloon": {
       "up": true,
       "statusCode": 200,
       "error": null,
       "failures": 0,
-      "checkedAt": "2026-12-01T21:41:19.728Z"
+      "checkedAt": "2026-12-02T17:07:20.368Z"
     },
     "tapri-fm": {
       "up": true,
       "statusCode": 200,
       "error": null,
       "failures": 0,
-      "checkedAt": "2026-12-01T21:41:19.755Z"
+      "checkedAt": "2026-12-02T17:07:20.389Z"
     },
     "cyber-cafe-2000s": {
       "up": true,
       "statusCode": 200,
       "error": null,
       "failures": 0,
-      "checkedAt": "2026-12-01T21:41:19.791Z"
+      "checkedAt": "2026-12-02T17:07:20.457Z"
     },
     "chai-tapri-radio": {
       "up": true,
       "statusCode": 200,
       "error": null,
       "failures": 0,
-      "checkedAt": "2026-12-01T21:41:19.808Z"
+      "checkedAt": "2026-12-02T17:07:20.504Z"
     },
     "kappiyum-paattum": {
       "up": true,
       "statusCode": 200,
       "error": null,
       "failures": 0,
-      "checkedAt": "2026-12-01T21:41:19.816Z"
+      "checkedAt": "2026-12-02T17:07:20.565Z"
     },
     "chai-route-radio": {
       "up": true,
       "statusCode": 200,
       "error": null,
       "failures": 0,
-      "checkedAt": "2026-12-01T21:41:19.863Z"
+      "checkedAt": "2026-12-02T17:07:20.566Z"
     },
     "jnapakalu": {
       "up": true,
       "statusCode": 200,
       "error": null,
       "failures": 0,
-      "checkedAt": "2026-12-01T21:41:20.157Z"
+      "checkedAt": "2026-12-02T17:07:20.715Z"
     },
     "gali": {
       "up": true,
       "statusCode": 200,
       "error": null,
       "failures": 0,
-      "checkedAt": "2026-12-01T21:41:20.213Z"
+      "checkedAt": "2026-12-02T17:07:20.778Z"
     },
     "dental-waiting-room": {
       "up": true,
       "statusCode": 200,
       "error": null,
       "failures": 0,
-      "checkedAt": "2026-12-01T21:41:20.245Z"
+      "checkedAt": "2026-12-02T17:07:20.857Z"
     },
     "purane-naghme": {
       "up": true,
       "statusCode": 200,
       "error": null,
       "failures": 0,
-      "checkedAt": "2026-12-01T21:41:20.383Z"
+      "checkedAt": "2026-12-02T17:07:21.029Z"
     },
     "busdriver": {
       "up": true,
       "statusCode": 200,
       "error": null,
       "failures": 0,
-      "checkedAt": "2026-12-01T21:41:20.535Z"
+      "checkedAt": "2026-12-02T17:07:21.092Z"
     },
     "rickshaw-wala": {
       "up": true,
       "statusCode": 200,
       "error": null,
       "failures": 0,
-      "checkedAt": "2026-12-01T21:41:20.550Z"
+      "checkedAt": "2026-12-02T17:07:21.114Z"
     },
     "rickshaw-radio": {
       "up": true,
       "statusCode": 200,
       "error": null,
       "failures": 0,
-      "checkedAt": "2026-12-01T21:41:20.552Z"
+      "checkedAt": "2026-12-02T17:07:21.346Z"
     },
     "truckplaylist": {
       "up": true,
       "statusCode": 200,
       "error": null,
       "failures": 0,
-      "checkedAt": "2026-12-01T21:41:20.641Z"
+      "checkedAt": "2026-12-02T17:07:21.397Z"
     },
     "safar": {
       "up": true,
       "statusCode": 200,
       "error": null,
       "failures": 0,
-      "checkedAt": "2026-12-01T21:41:20.764Z"
+      "checkedAt": "2026-12-02T17:07:21.681Z"
     },
     "indian-truck-bangers": {
       "up": false,
       "statusCode": 402,
       "error": null,
       "failures": 2,
-      "checkedAt": "2026-12-01T21:41:20.782Z"
+      "checkedAt": "2026-12-02T17:07:21.715Z"
     },
     "up-roadways": {
       "up": true,
       "statusCode": 200,
       "error": null,
       "failures": 0,
-      "checkedAt": "2026-12-01T21:41:21.015Z"
+      "checkedAt": "2026-12-02T17:07:21.968Z"
     },
     "malwa-express": {
       "up": true,
       "statusCode": 200,
       "error": null,
       "failures": 0,
-      "checkedAt": "2026-12-01T21:41:21.038Z"
+      "checkedAt": "2026-12-02T17:07:22.019Z"
     },
     "auto-waala": {
       "up": true,
       "statusCode": 200,
       "error": null,
       "failures": 0,
-      "checkedAt": "2026-12-01T21:41:21.153Z"
+      "checkedAt": "2026-12-02T17:07:22.192Z"
     },
     "rikshawalo": {
       "up": true,
       "statusCode": 200,
       "error": null,
       "failures": 0,
-      "checkedAt": "2026-12-01T21:41:21.166Z"
+      "checkedAt": "2026-12-02T17:07:22.234Z"
     },
     "hyd-auto": {
       "up": true,
       "statusCode": 200,
       "error": null,
       "failures": 0,
-      "checkedAt": "2026-12-01T21:41:21.221Z"
+      "checkedAt": "2026-12-02T17:07:22.248Z"
     },
     "autowala-lucknow": {
       "up": true,
       "statusCode": 200,
       "error": null,
       "failures": 0,
-      "checkedAt": "2026-12-01T21:41:21.338Z"
+      "checkedAt": "2026-12-02T17:07:22.321Z"
     },
     "auto-wala-indore": {
       "up": true,
       "statusCode": 200,
       "error": null,
       "failures": 0,
-      "checkedAt": "2026-12-01T21:41:21.407Z"
+      "checkedAt": "2026-12-02T17:07:22.415Z"
     },
     "kaundishamein": {
       "up": true,
       "statusCode": 200,
       "error": null,
       "failures": 0,
-      "checkedAt": "2026-12-01T21:41:21.417Z"
+      "checkedAt": "2026-12-02T17:07:22.502Z"
     },
     "himachal-roadways": {
       "up": true,
       "statusCode": 200,
       "error": null,
       "failures": 0,
-      "checkedAt": "2026-12-01T21:41:21.431Z"
+      "checkedAt": "2026-12-02T17:07:22.611Z"
     },
     "safar-e-up": {
       "up": true,
       "statusCode": 200,
       "error": null,
       "failures": 0,
-      "checkedAt": "2026-12-01T21:41:21.461Z"
+      "checkedAt": "2026-12-02T17:07:22.701Z"
     },
     "horn-ok-please-2": {
       "up": true,
       "statusCode": 200,
       "error": null,
       "failures": 0,
-      "checkedAt": "2026-12-01T21:41:21.490Z"
+      "checkedAt": "2026-12-02T17:07:22.706Z"
     },
     "safar-fm": {
       "up": true,
       "statusCode": 200,
       "error": null,
       "failures": 0,
-      "checkedAt": "2026-12-01T21:41:21.621Z"
+      "checkedAt": "2026-12-02T17:07:22.785Z"
     },
     "haryana-roadways": {
       "up": true,
       "statusCode": 200,
       "error": null,
       "failures": 0,
-      "checkedAt": "2026-12-01T21:41:21.648Z"
+      "checkedAt": "2026-12-02T17:07:22.801Z"
     },
     "kalesh-fm": {
       "up": true,
       "statusCode": 200,
       "error": null,
       "failures": 0,
-      "checkedAt": "2026-12-01T21:41:21.668Z"
+      "checkedAt": "2026-12-02T17:07:22.809Z"
     },
     "rearview": {
       "up": true,
       "statusCode": 200,
       "error": null,
       "failures": 0,
-      "checkedAt": "2026-12-01T21:41:21.691Z"
+      "checkedAt": "2026-12-02T17:07:22.856Z"
     },
     "truck-playlist-2": {
       "up": true,
       "statusCode": 200,
       "error": null,
       "failures": 0,
-      "checkedAt": "2026-12-01T21:41:21.735Z"
+      "checkedAt": "2026-12-02T17:07:22.989Z"
     },
     "caravan": {
       "up": true,
       "statusCode": 200,
       "error": null,
       "failures": 0,
-      "checkedAt": "2026-12-01T21:41:21.745Z"
+      "checkedAt": "2026-12-02T17:07:23.041Z"
     },
     "safar-fm-highway": {
       "up": true,
       "statusCode": 200,
       "error": null,
       "failures": 0,
-      "checkedAt": "2026-12-01T21:41:21.789Z"
+      "checkedAt": "2026-12-02T17:07:23.123Z"
     },
     "up-bus-driver": {
       "up": false,
       "statusCode": null,
       "error": "ENOTFOUND",
-      "failures": 9,
-      "checkedAt": "2026-12-01T21:41:21.862Z"
+      "failures": 10,
+      "checkedAt": "2026-12-02T17:07:23.216Z"
     },
     "hrtc-playlist": {
       "up": true,
       "statusCode": 200,
       "error": null,
       "failures": 0,
-      "checkedAt": "2026-12-01T21:41:22.009Z"
+      "checkedAt": "2026-12-02T17:07:23.306Z"
     },
     "town-bus-hits": {
       "up": true,
       "statusCode": 200,
       "error": null,
       "failures": 0,
-      "checkedAt": "2026-12-01T21:41:22.138Z"
+      "checkedAt": "2026-12-02T17:07:23.334Z"
     },
     "digital-bus": {
       "up": true,
       "statusCode": 200,
       "error": null,
       "failures": 0,
-      "checkedAt": "2026-12-01T21:41:22.178Z"
+      "checkedAt": "2026-12-02T17:07:23.384Z"
     },
     "musafir-2": {
       "up": true,
       "statusCode": 200,
       "error": null,
       "failures": 0,
-      "checkedAt": "2026-12-01T21:41:22.235Z"
+      "checkedAt": "2026-12-02T17:07:23.389Z"
     },
     "pahadi-radio-uk": {
       "up": true,
       "statusCode": 200,
       "error": null,
       "failures": 0,
-      "checkedAt": "2026-12-01T21:41:22.250Z"
+      "checkedAt": "2026-12-02T17:07:23.435Z"
     },
     "conductor-fm": {
       "up": true,
       "statusCode": 200,
       "error": null,
       "failures": 0,
-      "checkedAt": "2026-12-01T21:41:22.309Z"
+      "checkedAt": "2026-12-02T17:07:23.493Z"
     },
     "mehfil": {
       "up": true,
       "statusCode": 200,
       "error": null,
       "failures": 0,
-      "checkedAt": "2026-12-01T21:41:22.335Z"
+      "checkedAt": "2026-12-02T17:07:23.542Z"
     },
     "kudimagan": {
       "up": true,
       "statusCode": 200,
       "error": null,
       "failures": 0,
-      "checkedAt": "2026-12-01T21:41:22.381Z"
+      "checkedAt": "2026-12-02T17:07:23.717Z"
     },
     "garba-navratri": {
       "up": true,
       "statusCode": 200,
       "error": null,
       "failures": 0,
-      "checkedAt": "2026-12-01T21:41:22.383Z"
+      "checkedAt": "2026-12-02T17:07:23.814Z"
     },
     "rajasthani-folk": {
       "up": true,
       "statusCode": 200,
       "error": null,
       "failures": 0,
-      "checkedAt": "2026-12-01T21:41:22.418Z"
+      "checkedAt": "2026-12-02T17:07:23.818Z"
     },
     "bangla-bangers": {
       "up": true,
       "statusCode": 200,
       "error": null,
       "failures": 0,
-      "checkedAt": "2026-12-01T21:41:22.522Z"
+      "checkedAt": "2026-12-02T17:07:24.109Z"
     },
     "gaun-ki-khud": {
       "up": true,
       "statusCode": 200,
       "error": null,
       "failures": 0,
-      "checkedAt": "2026-12-01T21:41:22.592Z"
+      "checkedAt": "2026-12-02T17:07:24.191Z"
     },
     "seven-sisters-fm": {
       "up": true,
       "statusCode": 200,
       "error": null,
       "failures": 0,
-      "checkedAt": "2026-12-01T21:41:22.604Z"
+      "checkedAt": "2026-12-02T17:07:24.213Z"
     },
     "pind-radio": {
       "up": true,
       "statusCode": 200,
       "error": null,
       "failures": 0,
-      "checkedAt": "2026-12-01T21:41:22.623Z"
+      "checkedAt": "2026-12-02T17:07:24.345Z"
     },
     "odia-old-album": {
       "up": true,
       "statusCode": 200,
       "error": null,
       "failures": 0,
-      "checkedAt": "2026-12-01T21:41:22.628Z"
+      "checkedAt": "2026-12-02T17:07:24.373Z"
     },
     "ilaiyaraaja": {
       "up": true,
       "statusCode": 200,
       "error": null,
       "failures": 0,
-      "checkedAt": "2026-12-01T21:41:22.701Z"
+      "checkedAt": "2026-12-02T17:07:24.465Z"
     },
     "bhojpuri-raat": {
       "up": true,
       "statusCode": 200,
       "error": null,
       "failures": 0,
-      "checkedAt": "2026-12-01T21:41:22.741Z"
+      "checkedAt": "2026-12-02T17:07:24.554Z"
     },
     "padayappa": {
       "up": true,
       "statusCode": 200,
       "error": null,
       "failures": 0,
-      "checkedAt": "2026-12-01T21:41:22.754Z"
+      "checkedAt": "2026-12-02T17:07:24.582Z"
     },
     "mi-marathi": {
       "up": true,
       "statusCode": 200,
       "error": null,
       "failures": 0,
-      "checkedAt": "2026-12-01T21:41:22.810Z"
+      "checkedAt": "2026-12-02T17:07:24.634Z"
     },
     "bhojpuri-cult": {
       "up": true,
       "statusCode": 200,
       "error": null,
       "failures": 0,
-      "checkedAt": "2026-12-01T21:41:22.846Z"
+      "checkedAt": "2026-12-02T17:07:24.656Z"
     },
     "marwadi-heritage": {
       "up": true,
       "statusCode": 200,
       "error": null,
       "failures": 0,
-      "checkedAt": "2026-12-01T21:41:22.872Z"
+      "checkedAt": "2026-12-02T17:07:24.791Z"
     },
     "kassita": {
       "up": true,
       "statusCode": 200,
       "error": null,
       "failures": 0,
-      "checkedAt": "2026-12-01T21:41:22.884Z"
+      "checkedAt": "2026-12-02T17:07:24.911Z"
     },
     "sindhu-ahamu": {
       "up": true,
       "statusCode": 200,
       "error": null,
       "failures": 0,
-      "checkedAt": "2026-12-01T21:41:22.888Z"
+      "checkedAt": "2026-12-02T17:07:24.925Z"
     },
     "mero-nepal": {
       "up": false,
       "statusCode": 404,
       "error": null,
       "failures": 2,
-      "checkedAt": "2026-12-01T21:41:22.946Z"
+      "checkedAt": "2026-12-02T17:07:24.979Z"
     },
     "master-jiii": {
       "up": true,
       "statusCode": 200,
       "error": null,
       "failures": 0,
-      "checkedAt": "2026-12-01T21:41:22.970Z"
+      "checkedAt": "2026-12-02T17:07:25.006Z"
     },
     "munna-mistri": {
       "up": true,
       "statusCode": 200,
       "error": null,
       "failures": 0,
-      "checkedAt": "2026-12-01T21:41:23.087Z"
+      "checkedAt": "2026-12-02T17:07:25.011Z"
     },
     "mazdoor-club": {
       "up": true,
       "statusCode": 200,
       "error": null,
       "failures": 0,
-      "checkedAt": "2026-12-01T21:41:23.094Z"
+      "checkedAt": "2026-12-02T17:07:25.143Z"
     },
     "dhobi-ghat": {
       "up": true,
       "statusCode": 200,
       "error": null,
       "failures": 0,
-      "checkedAt": "2026-12-01T21:41:23.130Z"
+      "checkedAt": "2026-12-02T17:07:25.208Z"
     },
     "raju-mistri": {
       "up": true,
       "statusCode": 200,
       "error": null,
       "failures": 0,
-      "checkedAt": "2026-12-01T21:41:23.176Z"
+      "checkedAt": "2026-12-02T17:07:25.220Z"
     },
     "majdoor-adda": {
       "up": true,
       "statusCode": 200,
       "error": null,
       "failures": 0,
-      "checkedAt": "2026-12-01T21:41:23.223Z"
+      "checkedAt": "2026-12-02T17:07:25.221Z"
     },
     "bartan-wali-playlist": {
       "up": true,
       "statusCode": 200,
       "error": null,
       "failures": 0,
-      "checkedAt": "2026-12-01T21:41:23.266Z"
+      "checkedAt": "2026-12-02T17:07:25.248Z"
     },
     "jai-jawan-jai-kisan": {
       "up": true,
       "statusCode": 200,
       "error": null,
       "failures": 0,
-      "checkedAt": "2026-12-01T21:41:23.270Z"
+      "checkedAt": "2026-12-02T17:07:25.254Z"
     },
     "chhath-vibes": {
       "up": true,
       "statusCode": 200,
       "error": null,
       "failures": 0,
-      "checkedAt": "2026-12-01T21:41:23.311Z"
+      "checkedAt": "2026-12-02T17:07:25.363Z"
     },
     "ganpati-utsav": {
       "up": true,
       "statusCode": 200,
       "error": null,
       "failures": 0,
-      "checkedAt": "2026-12-01T21:41:23.353Z"
+      "checkedAt": "2026-12-02T17:07:25.379Z"
     },
     "azaadi": {
       "up": true,
       "statusCode": 200,
       "error": null,
       "failures": 0,
-      "checkedAt": "2026-12-01T21:41:23.354Z"
+      "checkedAt": "2026-12-02T17:07:25.407Z"
     },
     "mandir-radio": {
       "up": true,
       "statusCode": 200,
       "error": null,
       "failures": 0,
-      "checkedAt": "2026-12-01T21:41:23.386Z"
+      "checkedAt": "2026-12-02T17:07:25.486Z"
     },
     "dj-rakes": {
       "up": true,
       "statusCode": 200,
       "error": null,
       "failures": 0,
-      "checkedAt": "2026-12-01T21:41:23.392Z"
+      "checkedAt": "2026-12-02T17:07:25.535Z"
     },
     "chhath-puja-radio": {
       "up": true,
       "statusCode": 200,
       "error": null,
       "failures": 0,
-      "checkedAt": "2026-12-01T21:41:23.468Z"
+      "checkedAt": "2026-12-02T17:07:25.552Z"
     },
     "azaad-bharat": {
       "up": true,
       "statusCode": 200,
       "error": null,
       "failures": 0,
-      "checkedAt": "2026-12-01T21:41:23.473Z"
+      "checkedAt": "2026-12-02T17:07:25.631Z"
     },
     "punjabi-wedding-dj": {
       "up": true,
       "statusCode": 200,
       "error": null,
       "failures": 0,
-      "checkedAt": "2026-12-01T21:41:23.482Z"
+      "checkedAt": "2026-12-02T17:07:25.722Z"
     },
     "sharod-adda": {
       "up": true,
       "statusCode": 200,
       "error": null,
       "failures": 0,
-      "checkedAt": "2026-12-01T21:41:23.557Z"
+      "checkedAt": "2026-12-02T17:07:25.887Z"
     },
     "durga-pujo": {
       "up": true,
       "statusCode": 200,
       "error": null,
       "failures": 0,
-      "checkedAt": "2026-12-01T21:41:23.593Z"
+      "checkedAt": "2026-12-02T17:07:25.920Z"
     },
     "mahashivratri": {
       "up": true,
       "statusCode": 200,
       "error": null,
       "failures": 0,
-      "checkedAt": "2026-12-01T21:41:23.595Z"
+      "checkedAt": "2026-12-02T17:07:25.949Z"
     },
     "chhath-radio-2": {
       "up": true,
       "statusCode": 200,
       "error": null,
       "failures": 0,
-      "checkedAt": "2026-12-01T21:41:23.612Z"
+      "checkedAt": "2026-12-02T17:07:25.982Z"
     },
     "bhakti-sagar": {
       "up": true,
       "statusCode": 200,
       "error": null,
       "failures": 0,
-      "checkedAt": "2026-12-01T21:41:23.643Z"
+      "checkedAt": "2026-12-02T17:07:25.984Z"
     },
     "baraat-band": {
       "up": true,
       "statusCode": 200,
       "error": null,
       "failures": 0,
-      "checkedAt": "2026-12-01T21:41:23.700Z"
+      "checkedAt": "2026-12-02T17:07:26.223Z"
     },
     "chhath-puja-radio-2": {
       "up": true,
       "statusCode": 200,
       "error": null,
       "failures": 0,
-      "checkedAt": "2026-12-01T21:41:23.745Z"
+      "checkedAt": "2026-12-02T17:07:26.246Z"
     },
     "chhath-geet": {
       "up": true,
       "statusCode": 200,
       "error": null,
       "failures": 0,
-      "checkedAt": "2026-12-01T21:41:23.764Z"
+      "checkedAt": "2026-12-02T17:07:26.325Z"
     },
     "chhath-ke-geet": {
       "up": true,
       "statusCode": 200,
       "error": null,
       "failures": 0,
-      "checkedAt": "2026-12-01T21:41:23.790Z"
+      "checkedAt": "2026-12-02T17:07:26.329Z"
     },
     "deshbhakti-radio": {
       "up": true,
       "statusCode": 200,
       "error": null,
       "failures": 0,
-      "checkedAt": "2026-12-01T21:41:23.864Z"
+      "checkedAt": "2026-12-02T17:07:26.427Z"
     }
   }
 }
