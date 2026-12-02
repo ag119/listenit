@@ -123,122 +123,225 @@
     ctx.closePath();
   }
 
+  // Wrap `text` to `maxW`, returning the lines (uses the ctx's current font).
+  function wrapLines(ctx, text, maxW, maxLines) {
+    const words = String(text).split(/ +/); // regular spaces only — NBSP keeps words together
+    const lines = [];
+    let line = "";
+    words.forEach((w) => {
+      const test = line ? line + " " + w : w;
+      if (ctx.measureText(test).width > maxW && line) { lines.push(line); line = w; }
+      else line = test;
+    });
+    if (line) lines.push(line);
+    if (lines.length > maxLines) {
+      const kept = lines.slice(0, maxLines);
+      let last = kept[maxLines - 1];
+      while (ctx.measureText(last + "…").width > maxW && last.length > 1) last = last.slice(0, -1);
+      kept[maxLines - 1] = last + "…";
+      return kept;
+    }
+    return lines;
+  }
+  function fitText(ctx, text, maxW) {
+    let t = String(text);
+    if (ctx.measureText(t).width <= maxW) return t;
+    while (ctx.measureText(t + "…").width > maxW && t.length > 1) t = t.slice(0, -1);
+    return t + "…";
+  }
+
+  /*
+   * Draws the paper ticket exactly like the one in the modal (.paper-ticket in
+   * css/style.css): same sections, colours, fonts and proportions — just at
+   * scale `k` (CSS px → canvas px). Returns the drawn height.
+   */
+  function drawPaperTicket(ctx, x, y, w, d, k, notchFill) {
+    const sans = "'Plus Jakarta Sans', 'Inter', system-ui, sans-serif";
+    const mono = "ui-monospace, 'SF Mono', Menlo, Consolas, monospace";
+    const P = (v) => v * k;
+    const padX = P(24), padY = P(22);
+    const innerW = w - padX * 2;
+    const ix = x + padX;
+
+    // Measure the station name first so the ticket height fits it.
+    ctx.font = `800 ${P(19)}px ${sans}`;
+    const titleX = ix + P(40) + P(12);
+    const stampW = P(84);
+    const nameLines = wrapLines(ctx, d.station, innerW - P(52) - stampW - P(8), 2);
+    const titleBlockH = Math.max(P(40), P(14) + nameLines.length * P(22));
+
+    const h = padY + P(14) + P(10) + titleBlockH + P(28) + P(16) + P(10) + P(70) + P(14) + P(64) + P(28) + P(70) + padY;
+
+    // Paper
+    ctx.save();
+    ctx.shadowColor = "rgba(0,0,0,0.45)"; ctx.shadowBlur = P(30); ctx.shadowOffsetY = P(12);
+    rr(ctx, x, y, w, h, P(14));
+    const paper = ctx.createLinearGradient(x, y, x + w, y + h);
+    paper.addColorStop(0, "#fffaf0"); paper.addColorStop(1, "#fbf0d8");
+    ctx.fillStyle = paper; ctx.fill();
+    ctx.restore();
+    ctx.save();
+    rr(ctx, x + 1, y + 1, w - 2, h - 2, P(14));
+    ctx.setLineDash([P(4), P(3)]); ctx.lineWidth = Math.max(1, P(1)); ctx.strokeStyle = "rgba(120,80,30,0.35)"; ctx.stroke();
+    ctx.restore();
+    // Notches at 62% height, punched through to the background
+    ctx.save();
+    ctx.fillStyle = notchFill || "#faf7ff";
+    [x, x + w].forEach((cx) => { ctx.beginPath(); ctx.arc(cx, y + h * 0.62, P(11), 0, Math.PI * 2); ctx.fill(); });
+    ctx.restore();
+
+    let cy = y + padY;
+    ctx.textBaseline = "top";
+    ctx.textAlign = "left";
+
+    // Division
+    ctx.fillStyle = "#7d3d00"; ctx.font = `800 ${P(10.5)}px ${mono}`;
+    ctx.fillText(fitText(ctx, d.division, innerW), ix, cy);
+    cy += P(14) + P(10);
+
+    // Title row: bus icon, DECK + station, stamp
+    rr(ctx, ix, cy, P(40), P(40), P(10)); ctx.fillStyle = "#7d3d00"; ctx.fill();
+    ctx.strokeStyle = "#fff3d6"; ctx.lineWidth = P(2); ctx.lineCap = "round";
+    rr(ctx, ix + P(11), cy + P(9), P(18), P(17), P(3.5)); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(ix + P(11), cy + P(19)); ctx.lineTo(ix + P(29), cy + P(19));
+    ctx.moveTo(ix + P(15), cy + P(30)); ctx.lineTo(ix + P(15), cy + P(27));
+    ctx.moveTo(ix + P(25), cy + P(30)); ctx.lineTo(ix + P(25), cy + P(27)); ctx.stroke();
+    ctx.fillStyle = "#7a5a34"; ctx.font = `700 ${P(10)}px ${mono}`;
+    ctx.fillText("DECK", titleX, cy);
+    ctx.fillStyle = "#2a1a08"; ctx.font = `800 ${P(19)}px ${sans}`;
+    nameLines.forEach((ln, i) => ctx.fillText(ln, titleX, cy + P(14) + i * P(22)));
+    // Stamp
+    ctx.save();
+    ctx.translate(ix + innerW - stampW / 2, cy + P(18)); ctx.rotate(-4 * Math.PI / 180);
+    rr(ctx, -stampW / 2, -P(16), stampW, P(32), P(6));
+    ctx.strokeStyle = "rgba(190,24,93,0.6)"; ctx.lineWidth = P(2); ctx.stroke();
+    ctx.fillStyle = "rgba(157,23,77,0.85)"; ctx.font = `800 ${P(10)}px ${mono}`; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.fillText("AUDIO", 0, -P(6)); ctx.fillText("VERIFIED", 0, P(7));
+    ctx.restore();
+    ctx.textBaseline = "top"; ctx.textAlign = "left";
+    cy += titleBlockH;
+
+    // Rule
+    cy += P(14);
+    ctx.fillStyle = "rgba(59,36,16,0.2)"; ctx.fillRect(ix, cy, innerW, Math.max(1, P(1)));
+    cy += P(14);
+
+    // Corridor + km pill
+    ctx.fillStyle = "#7a5a34"; ctx.font = `700 ${P(10)}px ${mono}`;
+    ctx.fillText("JOURNEY CORRIDOR", ix, cy + P(3));
+    const kmTxt = `${d.km} km night run`;
+    const kmW = ctx.measureText(kmTxt).width + P(16);
+    rr(ctx, ix + innerW - kmW, cy, kmW, P(16), P(8)); ctx.fillStyle = "#ede0ff"; ctx.fill();
+    ctx.fillStyle = "#5b21b6"; ctx.fillText(kmTxt, ix + innerW - kmW + P(8), cy + P(3));
+    cy += P(16) + P(10);
+
+    // Route
+    const label = (t, lx, ly, align) => { ctx.textAlign = align; ctx.fillStyle = "#7a5a34"; ctx.font = `700 ${P(9.5)}px ${mono}`; ctx.fillText(t, lx, ly); };
+    const city = (t, lx, ly, align) => { ctx.textAlign = align; ctx.fillStyle = "#2a1a08"; ctx.font = `800 ${P(22)}px ${sans}`; ctx.fillText(t, lx, ly); };
+    const small = (t, lx, ly, align, color) => { ctx.textAlign = align; ctx.fillStyle = color || "#7a5a34"; ctx.font = `500 ${P(11)}px ${mono}`; ctx.fillText(t, lx, ly); };
+    label("ORIGIN", ix, cy, "left"); city(d.from.toUpperCase(), ix, cy + P(14), "left"); small(d.fromSub, ix, cy + P(44), "left");
+    label("DESTINATION", ix + innerW, cy, "right"); city(d.to.toUpperCase(), ix + innerW, cy + P(14), "right"); small(d.toSub, ix + innerW, cy + P(44), "right");
+    ctx.textAlign = "center"; ctx.fillStyle = "#7a5a34"; ctx.font = `600 ${P(18)}px ${sans}`;
+    ctx.fillText("→", ix + innerW / 2, cy + P(14));
+    ctx.font = `500 ${P(10)}px ${mono}`; ctx.fillText(d.run, ix + innerW / 2, cy + P(38));
+    ctx.textAlign = "left";
+    cy += P(70) + P(14);
+
+    // Three boxes
+    const gap = P(10), bw = (innerW - gap * 2) / 3, bh = P(64);
+    const boxes = [
+      ["DEPARTURE", d.time, "#5b21b6", "Night schedule", "#7a5a34"],
+      ["SEAT / BERTH", "SEAT " + d.seat, "#b4136d", d.berth, "#7a5a34"],
+      ["TICKET SLIP #", d.no, "#2a1a08", "Passenger: " + d.passenger, "#0b7a55"]
+    ];
+    boxes.forEach(([lab, val, valColor, sub, subColor], i) => {
+      const bx = ix + i * (bw + gap);
+      rr(ctx, bx, cy, bw, bh, P(8)); ctx.fillStyle = "rgba(125,61,0,0.07)"; ctx.fill();
+      ctx.fillStyle = "#7a5a34"; ctx.font = `700 ${P(9.5)}px ${mono}`; ctx.fillText(lab, bx + P(12), cy + P(10));
+      ctx.fillStyle = valColor; ctx.font = `800 ${P(13)}px ${mono}`; ctx.fillText(fitText(ctx, val, bw - P(24)), bx + P(12), cy + P(25));
+      ctx.fillStyle = subColor; ctx.font = `500 ${P(11)}px ${mono}`; ctx.fillText(fitText(ctx, sub, bw - P(24)), bx + P(12), cy + P(44));
+    });
+    cy += bh + P(14);
+
+    // Dashed rule
+    ctx.save();
+    ctx.strokeStyle = "rgba(59,36,16,0.25)"; ctx.lineWidth = Math.max(1, P(1)); ctx.setLineDash([P(5), P(4)]);
+    ctx.beginPath(); ctx.moveTo(ix, cy); ctx.lineTo(ix + innerW, cy); ctx.stroke();
+    ctx.restore();
+    cy += P(14);
+
+    // Punch pass + barcode + link
+    ctx.fillStyle = "#7a5a34"; ctx.font = `700 ${P(9.5)}px ${mono}`; ctx.fillText("DIGITAL AUDIO PUNCH PASS", ix, cy);
+    const bc = document.createElement("canvas"); bc.width = 260; bc.height = 38;
+    drawBarcode(bc, d.no, "#2a1a08");
+    ctx.drawImage(bc, ix, cy + P(16), P(200), P(30));
+    ctx.fillStyle = "#7a5a34"; ctx.font = `500 ${P(11)}px ${mono}`;
+    ctx.fillText(fitText(ctx, d.link, innerW), ix, cy + P(54));
+    ctx.textAlign = "left";
+
+    return h;
+  }
+
   function drawStory(canvas, d) {
     const ctx = canvas.getContext("2d");
     const W = canvas.width, H = canvas.height;
     const sans = "'Plus Jakarta Sans', 'Inter', system-ui, sans-serif";
-    const mono = "ui-monospace, 'SF Mono', Menlo, Consolas, monospace";
+    ctx.clearRect(0, 0, W, H);
 
     // Night-road backdrop
     const bg = ctx.createLinearGradient(0, 0, 0, H);
     bg.addColorStop(0, "#1b1446"); bg.addColorStop(0.55, "#2a1d63"); bg.addColorStop(1, "#120d30");
     ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
-    // Streetlamp glows
-    [[W * 0.82, H * 0.2, 260, "rgba(255,196,120,0.55)"], [W * 0.18, H * 0.62, 180, "rgba(255,170,110,0.28)"], [W * 0.74, H * 0.7, 140, "rgba(255,120,120,0.2)"]].forEach(([x, y, r, c]) => {
+    [[W * 0.82, H * 0.16, 300, "rgba(255,196,120,0.5)"], [W * 0.14, H * 0.78, 220, "rgba(255,170,110,0.22)"], [W * 0.78, H * 0.86, 160, "rgba(236,72,153,0.18)"]].forEach(([x, y, r, c]) => {
       const g = ctx.createRadialGradient(x, y, 0, x, y, r);
       g.addColorStop(0, c); g.addColorStop(1, "rgba(0,0,0,0)");
       ctx.fillStyle = g; ctx.fillRect(x - r, y - r, r * 2, r * 2);
     });
-    // Drifting dust
     let seed = hashStr(d.no);
-    for (let i = 0; i < 60; i++) {
+    for (let i = 0; i < 70; i++) {
       seed = Math.imul(seed ^ (seed >>> 15), 2246822519) >>> 0;
-      const x = seed % W, y = (seed >>> 8) % H;
       ctx.fillStyle = `rgba(255,225,190,${0.08 + ((seed >>> 4) % 30) / 200})`;
-      ctx.beginPath(); ctx.arc(x, y, 1.5 + ((seed >>> 12) % 4), 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(seed % W, (seed >>> 8) % H, 1.5 + ((seed >>> 12) % 4), 0, Math.PI * 2); ctx.fill();
     }
 
     // Live pill
     const listeners = core.getListeners();
     const pillText = listeners > 0 ? `LIVE NOW • ${listeners} tuned in` : "LIVE NOW on ListenIt";
     ctx.font = `700 40px ${sans}`;
+    ctx.textBaseline = "middle"; ctx.textAlign = "left";
     const pw = ctx.measureText(pillText).width + 110;
-    rr(ctx, (W - pw) / 2, 250, pw, 84, 42);
+    rr(ctx, (W - pw) / 2, 170, pw, 84, 42);
     ctx.fillStyle = "rgba(16,185,129,0.14)"; ctx.fill();
     ctx.strokeStyle = "rgba(110,231,183,0.45)"; ctx.lineWidth = 3; ctx.stroke();
-    ctx.fillStyle = "#34d399"; ctx.beginPath(); ctx.arc((W - pw) / 2 + 42, 292, 11, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = "#a7f3d0"; ctx.textAlign = "left"; ctx.textBaseline = "middle";
-    ctx.fillText(pillText, (W - pw) / 2 + 70, 293);
+    ctx.fillStyle = "#34d399"; ctx.beginPath(); ctx.arc((W - pw) / 2 + 42, 212, 11, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = "#a7f3d0"; ctx.fillText(pillText, (W - pw) / 2 + 70, 213);
 
-    // Paper ticket
-    const tx = 120, ty = 420, tw = W - 240, th = 800, r = 28;
-    ctx.save();
-    ctx.shadowColor = "rgba(0,0,0,0.5)"; ctx.shadowBlur = 60; ctx.shadowOffsetY = 24;
-    rr(ctx, tx, ty, tw, th, r); ctx.fillStyle = "#fbf3df"; ctx.fill();
-    ctx.restore();
-    const paper = ctx.createLinearGradient(tx, ty, tx + tw, ty + th);
-    paper.addColorStop(0, "rgba(255,255,255,0.5)"); paper.addColorStop(1, "rgba(214,190,140,0.25)");
-    rr(ctx, tx, ty, tw, th, r); ctx.fillStyle = paper; ctx.fill();
-    // Side notches
-    ctx.fillStyle = "#241a58";
-    [ty + 520].forEach((ny) => {
-      ctx.beginPath(); ctx.arc(tx, ny, 28, 0, Math.PI * 2); ctx.fill();
-      ctx.beginPath(); ctx.arc(tx + tw, ny, 28, 0, Math.PI * 2); ctx.fill();
-    });
+    // The ticket — same design as the one on screen, ~2x
+    const tw = 980, k = tw / 480;
+    // Measure first (draw off-screen), then centre ticket + caption in the space under the pill.
+    const th = drawPaperTicket(document.createElement("canvas").getContext("2d"), 0, 0, tw, d, k);
+    const blockH = th + 120 + 80 + 76 + 70;
+    const ty = Math.max(320, Math.round(300 + (H - 300 - 180 - blockH) / 2));
+    drawPaperTicket(ctx, (W - tw) / 2, ty, tw, d, k, bg);
 
-    const ink = "#3b2410", dim = "#7a5a34";
-    ctx.textAlign = "center"; ctx.textBaseline = "alphabetic";
-    ctx.fillStyle = ink; ctx.font = `800 32px ${mono}`;
-    ctx.fillText(d.division.length > 36 ? d.division.slice(0, 35) + "…" : d.division, W / 2, ty + 80);
-    ctx.font = `700 40px ${mono}`;
-    const stationTxt = d.station.toUpperCase();
-    ctx.fillText(stationTxt.length > 24 ? stationTxt.slice(0, 23) + "…" : stationTxt, W / 2, ty + 138);
-    ctx.fillStyle = dim; ctx.font = `600 28px ${mono}`;
-    ctx.fillText("ACOUSTIC SLIP", W / 2, ty + 184);
-
-    ctx.strokeStyle = "rgba(59,36,16,0.35)"; ctx.lineWidth = 3; ctx.setLineDash([14, 10]);
-    ctx.beginPath(); ctx.moveTo(tx + 50, ty + 214); ctx.lineTo(tx + tw - 50, ty + 214); ctx.stroke();
-    ctx.setLineDash([]);
-
-    ctx.textAlign = "left";
-    ctx.fillStyle = dim; ctx.font = `700 26px ${mono}`; ctx.fillText("ORIGIN", tx + 56, ty + 268);
-    ctx.fillStyle = ink; ctx.font = `800 54px ${mono}`; ctx.fillText(d.from.toUpperCase(), tx + 56, ty + 332);
-    ctx.fillStyle = dim; ctx.font = `500 28px ${mono}`; ctx.fillText(d.fromSub, tx + 56, ty + 374);
-
-    ctx.fillStyle = "#5b21b6"; ctx.font = `800 44px ${mono}`;
-    ctx.fillText(`${d.km} KM  →  ${d.run.split(" ")[0].toUpperCase()} RUN`, tx + 56, ty + 448);
-
-    ctx.fillStyle = dim; ctx.font = `700 26px ${mono}`; ctx.fillText("DESTINATION", tx + 56, ty + 516);
-    ctx.fillStyle = ink; ctx.font = `800 54px ${mono}`; ctx.fillText(d.to.toUpperCase(), tx + 56, ty + 580);
-    ctx.fillStyle = dim; ctx.font = `500 28px ${mono}`; ctx.fillText(d.toSub, tx + 56, ty + 622);
-
-    ctx.fillStyle = dim; ctx.font = `700 26px ${mono}`; ctx.fillText("DEPARTURE", tx + 56, ty + 686);
-    ctx.fillStyle = ink; ctx.font = `800 40px ${mono}`; ctx.fillText(d.time, tx + 56, ty + 734);
-    ctx.fillStyle = dim; ctx.font = `700 26px ${mono}`; ctx.fillText("SEAT", tx + tw / 2 + 20, ty + 686);
-    ctx.fillStyle = ink; ctx.font = `800 40px ${mono}`; ctx.fillText(d.seat, tx + tw / 2 + 20, ty + 734);
-
-    // Barcode + number
-    const bc = document.createElement("canvas"); bc.width = 300; bc.height = 60;
-    drawBarcode(bc, d.no, "#2a1a08");
-    ctx.drawImage(bc, tx + 56, ty + th - 118, 300, 60);
-    ctx.fillStyle = ink; ctx.font = `700 24px ${mono}`; ctx.fillText(d.no, tx + 56, ty + th - 76 + 52);
-
-    // Stamp
-    ctx.save();
-    ctx.translate(tx + tw - 230, ty + th - 100); ctx.rotate(-0.16);
-    ctx.strokeStyle = "rgba(190,24,93,0.7)"; ctx.fillStyle = "rgba(244,114,182,0.2)"; ctx.lineWidth = 4;
-    rr(ctx, -150, -52, 300, 104, 12); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = "rgba(157,23,77,0.9)"; ctx.textAlign = "center"; ctx.font = `800 28px ${mono}`;
-    ctx.fillText("AUDIO VALIDATED", 0, -6);
-    ctx.font = `600 22px ${mono}`; ctx.fillText(d.time.replace(" IST", ""), 0, 30);
-    ctx.restore();
-
-    // Caption + link + brand
-    ctx.textAlign = "center"; ctx.fillStyle = "#fff"; ctx.font = `600 64px ${sans}`;
-    const cap1 = "Bhai, baith mere sath";
-    const cap2 = `${d.station.length > 20 ? d.station.slice(0, 19) + "…" : d.station} me 🎧`;
-    ctx.fillText(cap1, W / 2, 1400);
-    ctx.fillText(cap2, W / 2, 1486);
-    ctx.fillStyle = "#e9e1ff"; ctx.font = `700 44px ${sans}`;
-    ctx.fillText(d.link, W / 2, 1600);
+    // Caption, link, brand
+    const capY = ty + th + 120;
+    ctx.textAlign = "center"; ctx.textBaseline = "alphabetic"; ctx.fillStyle = "#fff";
+    ctx.font = `600 62px ${sans}`;
+    ctx.fillText("Bhai, baith mere sath", W / 2, capY);
+    const cap2 = wrapLines(ctx, `${d.station}\u00a0me\u00a0🎧`, W - 160, 2);
+    cap2.forEach((ln, i) => ctx.fillText(ln, W / 2, capY + 80 + i * 76));
+    ctx.fillStyle = "#e9e1ff"; ctx.font = `700 42px ${sans}`;
+    ctx.fillText(d.link, W / 2, Math.min(H - 220, capY + 80 + cap2.length * 76 + 70));
     ctx.fillStyle = "rgba(210,187,255,0.75)"; ctx.font = `800 52px ${sans}`;
-    ctx.fillText("ListenIt", W / 2, 1750);
+    ctx.fillText("ListenIt", W / 2, H - 110);
   }
 
   async function renderStory(d) {
     try {
       await Promise.all([
         document.fonts.load("800 40px 'Plus Jakarta Sans'"),
+        document.fonts.load("700 40px 'Plus Jakarta Sans'"),
         document.fonts.load("600 40px 'Plus Jakarta Sans'")
       ]);
     } catch (e) { /* fall back to system fonts */ }
