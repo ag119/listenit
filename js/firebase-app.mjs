@@ -456,25 +456,41 @@ async function init() {
         signInAnonymously(auth).catch(() => resolve(null));
       });
 
+      // Presence = "last seen" timestamps, not just "true". Each open tab
+      // refreshes its own entry every HEARTBEAT_MS and the count only includes
+      // entries seen within LIVE_WINDOW_MS. onDisconnect still removes an entry
+      // the moment a tab closes; the window is the safety net for any that
+      // never get cleaned up (crashes, killed apps, old clients).
+      const HEARTBEAT_MS = 2 * 60 * 1000;
+      const LIVE_WINDOW_MS = 30 * 60 * 1000;
       if (user) {
         const myRef = ref(rtdb, `presence/${user.uid}`);
         const connectedRef = ref(rtdb, ".info/connected");
+        const beat = () => set(myRef, serverTimestamp()).catch(() => {});
         onValue(connectedRef, (snap) => {
           if (snap.val() === true) {
             onDisconnect(myRef).remove();
-            set(myRef, true);
+            beat();
           }
         });
+        setInterval(beat, HEARTBEAT_MS);
       }
+
+      let serverOffset = 0;
+      onValue(ref(rtdb, ".info/serverTimeOffset"), (snap) => { serverOffset = snap.val() || 0; });
 
       window.ListenIt.subscribeLiveUsers = (cb) => {
         const presenceRef = ref(rtdb, "presence");
-        const handler = (snap) => {
-          const val = snap.val();
-          cb(val ? Object.keys(val).length : 0);
+        let latest = {};
+        const emit = () => {
+          const now = Date.now() + serverOffset;
+          cb(Object.values(latest).filter((t) => typeof t === "number" && now - t < LIVE_WINDOW_MS).length);
         };
+        const handler = (snap) => { latest = snap.val() || {}; emit(); };
         onValue(presenceRef, handler);
-        return () => off(presenceRef, "value", handler);
+        // Entries age out without any database change, so re-count periodically.
+        const timer = setInterval(emit, 30000);
+        return () => { off(presenceRef, "value", handler); clearInterval(timer); };
       };
 
       /* ---------------- Message clouds ----------------

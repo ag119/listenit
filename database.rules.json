@@ -7,7 +7,10 @@
       ".read": true,
       "$uid": {
         ".write": "auth != null && auth.uid === $uid",
-        ".validate": "newData.isBoolean() && newData.val() === true"
+        // A "last seen" server timestamp, refreshed by each open tab every
+        // couple of minutes; readers only count entries seen recently, so a
+        // visitor whose disconnect cleanup never ran can't inflate the count.
+        ".validate": "newData.isNumber() && newData.val() == now"
       }
     },
 
